@@ -67,6 +67,7 @@ export function installFoundry({
   journals = [],
   packs = [],
   sceneAudio = null,
+  playlists = [],
 } = {}) {
   const notifications = [];
   const opened = [];
@@ -140,7 +141,7 @@ export function installFoundry({
       playlistSound: { update: async (data) => played.push({ sound: true, ...data }) },
     },
     playlist: {
-      playlist: { playAll: async () => played.push({ playlist: true }) },
+      playlist: { id: "pl", playAll: async () => played.push({ playlist: true }) },
       playlistSound: null,
     },
     silent: { playlist: null, playlistSound: null },
@@ -194,6 +195,14 @@ export function installFoundry({
       }),
     })),
     scenes: { active: sceneAudio ? scenes[sceneAudio] : null },
+    // `played` tient un journal ordonné : on y lit que l'arrêt précède bien
+    // la lecture.
+    playlists: playlists.map((playlist) => ({
+      id: playlist.id,
+      playing: playlist.playing ?? false,
+      sounds: (playlist.sounds ?? []).map((playing) => ({ playing })),
+      stopAll: async () => played.push({ stopped: playlist.id }),
+    })),
     world: {
       title,
       background,

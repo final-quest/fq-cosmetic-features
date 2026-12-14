@@ -176,3 +176,75 @@ describe("quand il n'y a rien à jouer", () => {
     ]);
   });
 });
+
+describe("avant de lancer la musique de la scène", () => {
+  it("coupe les autres ambiances, puis joue", async () => {
+    const world = start({
+      sceneAudio: "sound",
+      playlists: [
+        { id: "taverne", playing: true },
+        { id: "pluie", playing: true },
+      ],
+    });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    // Le journal est ordonné : les arrêts viennent d'abord.
+    expect(world.played).toEqual([
+      { stopped: "taverne" },
+      { stopped: "pluie" },
+      { sound: true, playing: true },
+    ]);
+  });
+
+  it("épargne la playlist de la scène, pour ne pas la faire hoqueter", async () => {
+    const world = start({
+      sceneAudio: "playlist",
+      playlists: [
+        { id: "pl", playing: true },
+        { id: "taverne", playing: true },
+      ],
+    });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: true }]);
+  });
+
+  it("laisse tranquille ce qui ne joue pas", async () => {
+    const world = start({
+      sceneAudio: "sound",
+      playlists: [{ id: "taverne", playing: false }],
+    });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    expect(world.played).toEqual([{ sound: true, playing: true }]);
+  });
+
+  it("coupe une playlist à l'arrêt dont un son joue encore", async () => {
+    const world = start({
+      sceneAudio: "sound",
+      playlists: [{ id: "taverne", playing: false, sounds: [false, true] }],
+    });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    expect(world.played).toEqual([{ stopped: "taverne" }, { sound: true, playing: true }]);
+  });
+
+  it("ne coupe rien quand la scène n'a aucune musique", async () => {
+    // Rien à jouer ne veut pas dire faire taire la table.
+    const world = start({
+      sceneAudio: null,
+      playlists: [{ id: "taverne", playing: true }],
+    });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    expect(world.played).toEqual([]);
+    expect(world.notifications).toEqual([
+      { level: "info", message: "FQCOSM.waitingRoom.noSessionMusic" },
+    ]);
+  });
+});

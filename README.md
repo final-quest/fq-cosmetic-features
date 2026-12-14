@@ -85,6 +85,10 @@ entière sinon. C'est le client du MJ qui lance la lecture, par le même chemin
 que Foundry lors de l'activation d'une scène, afin que toute la table l'entende
 ensemble ; les joueurs n'ont pas la main sur les playlists du monde.
 
+Toutes les autres ambiances s'arrêtent d'abord : la séance part d'un silence.
+La playlist de la scène est épargnée, pour qu'elle ne hoquette pas, et si la
+scène n'a aucune musique rien n'est coupé — la table garde ce qu'elle écoute.
+
 Le MJ relit l'heure de la séance toutes les trente secondes. Foundry n'annonce
 par aucun hook qu'elle a changé dans la configuration du monde : sans cette
 veille, une heure posée ou déplacée après le chargement n'armerait jamais rien.
@@ -109,7 +113,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 91 vérifications
+npm test        # Vitest — 96 vérifications
 npm run lint    # ESLint
 ```
 

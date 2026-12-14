@@ -349,11 +349,39 @@ export class WaitingRoom {
     if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
 
     const {playlist, playlistSound} = game.scenes?.active ?? {};
+    if (!playlist && !playlistSound) {
+      // Le silence ne doit pas passer pour une panne : ou bien la scène active
+      // n'a pas de musique, ou bien aucune scène n'est activée. Rien à jouer
+      // veut dire rien à couper non plus : la table garde son ambiance.
+      ui.notifications.info(game.i18n.localize("FQCOSM.waitingRoom.noSessionMusic"));
+      return;
+    }
+
+    // La séance part d'un silence : ce qui traînait d'une autre ambiance
+    // s'arrête. La playlist de la scène est épargnée — l'arrêter pour la
+    // relancer aussitôt ne ferait qu'un hoquet.
+    await this.#stopOtherMusic(playlist);
+
     if (playlistSound) await playlistSound.update({playing: true});
-    else if (playlist) await playlist.playAll();
-    // Le silence ne doit pas passer pour une panne : ou bien la scène active
-    // n'a pas de musique, ou bien aucune scène n'est activée.
-    else ui.notifications.info(game.i18n.localize("FQCOSM.waitingRoom.noSessionMusic"));
+    else await playlist.playAll();
+  }
+
+  /**
+   * Arrête toute musique en cours, hors la playlist épargnée.
+   *
+   * @param {object} [keep] - La playlist à laisser tranquille.
+   *
+   * @returns {Promise<void>}
+   */
+  static async #stopOtherMusic(keep) {
+    for (const playlist of game.playlists ?? []) {
+      if (keep && (playlist.id === keep.id)) continue;
+
+      // Une playlist peut être à l'arrêt alors qu'un de ses sons joue encore.
+      const sounding = playlist.playing
+        || [...(playlist.sounds ?? [])].some(sound => sound.playing);
+      if (sounding) await playlist.stopAll();
+    }
   }
 
   /** Désarme le minuteur de début de séance. @returns {void} */
