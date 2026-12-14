@@ -22,5 +22,6 @@
   "FQCOSM.waitingRoom.absent": "{name} has not arrived yet",
   "FQCOSM.waitingRoom.gmNotice": "Waiting room active: players will wait until {when}.",
   "FQCOSM.waitingRoom.gmOnly": "GM only.",
-  "FQCOSM.waitingRoom.doorOpened": "Door opened: waiting players are coming in."
+  "FQCOSM.waitingRoom.doorOpened": "Door opened: waiting players are coming in.",
+  "FQCOSM.waitingRoom.noSessionMusic": "No session music: the active scene has none."
 }

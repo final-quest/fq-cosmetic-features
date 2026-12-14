@@ -20,7 +20,7 @@ beforeEach(() => {
 
 afterEach(() => {
   WaitingRoom.close({ animate: false });
-  WaitingRoom.armSessionStart.call(WaitingRoom);
+  WaitingRoom.disarmSessionStart();
   teardownFoundry();
   vi.useRealTimers();
 });
@@ -108,5 +108,71 @@ describe("quand le MJ ouvre la porte en avance", () => {
     await WaitingRoom.openDoor();
     await reachSessionTime();
     expect(world.played).toHaveLength(1);
+  });
+});
+
+describe("la veille sur l'heure de la séance", () => {
+  // Foundry n'annonce par aucun hook un changement dans la configuration du
+  // monde : sans cette veille, une heure posée après coup ne lancerait rien.
+  const watchTick = () => vi.advanceTimersByTimeAsync(31000);
+
+  it("arme quand le MJ pose une heure après le chargement", async () => {
+    const world = start({ nextSession: null, sceneAudio: "sound" });
+    WaitingRoom.armSessionStart();
+
+    game.world.nextSession = inMinutes(10).toISOString();
+    await watchTick();
+    await vi.advanceTimersByTimeAsync(11 * 60000);
+
+    expect(world.played).toEqual([{ sound: true, playing: true }]);
+  });
+
+  it("suit la séance quand le MJ la déplace", async () => {
+    const world = start({ nextSession: inMinutes(120), sceneAudio: "playlist" });
+    WaitingRoom.armSessionStart();
+
+    game.world.nextSession = inMinutes(5).toISOString();
+    await watchTick();
+    await vi.advanceTimersByTimeAsync(6 * 60000);
+
+    expect(world.played).toEqual([{ playlist: true }]);
+  });
+
+  it("ne relance rien tant que l'heure ne bouge pas", async () => {
+    const world = start({ sceneAudio: "sound" });
+    WaitingRoom.armSessionStart();
+
+    await reachSessionTime();
+    expect(world.played).toHaveLength(1);
+
+    // La veille continue de tourner après l'heure dite, sans rejouer.
+    await vi.advanceTimersByTimeAsync(5 * 60000);
+    expect(world.played).toHaveLength(1);
+  });
+
+  it("s'arrête avec le minuteur", async () => {
+    const world = start({ sceneAudio: "sound" });
+    WaitingRoom.armSessionStart();
+    WaitingRoom.disarmSessionStart();
+
+    game.world.nextSession = inMinutes(2).toISOString();
+    await vi.advanceTimersByTimeAsync(5 * 60000);
+
+    expect(world.played).toEqual([]);
+  });
+});
+
+describe("quand il n'y a rien à jouer", () => {
+  it("le dit au MJ plutôt que de rester muet", async () => {
+    // Aucune scène activée, ou une scène sans playlist : le silence ne doit
+    // pas se confondre avec une panne.
+    const world = start({ sceneAudio: null });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    expect(world.played).toEqual([]);
+    expect(world.notifications).toEqual([
+      { level: "info", message: "FQCOSM.waitingRoom.noSessionMusic" },
+    ]);
   });
 });

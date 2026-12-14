@@ -22,5 +22,6 @@
   "FQCOSM.waitingRoom.absent": "{name} n'est pas encore arrivé",
   "FQCOSM.waitingRoom.gmNotice": "Salle d'attente active : les joueurs patienteront jusqu'au {when}.",
   "FQCOSM.waitingRoom.gmOnly": "Réservé au MJ.",
-  "FQCOSM.waitingRoom.doorOpened": "Porte ouverte : les joueurs qui patientaient entrent."
+  "FQCOSM.waitingRoom.doorOpened": "Porte ouverte : les joueurs qui patientaient entrent.",
+  "FQCOSM.waitingRoom.noSessionMusic": "Pas de musique de séance : la scène active n'en a pas."
 }

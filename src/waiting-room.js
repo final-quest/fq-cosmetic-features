@@ -35,6 +35,15 @@ export class WaitingRoom {
   /** Le minuteur du MJ jusqu'au début de la séance. @type {number|null} */
   static #sessionTimer = null;
 
+  /** La veille du MJ sur l'heure de la séance. @type {number|null} */
+  static #sessionWatch = null;
+
+  /** L'heure pour laquelle le MJ a armé, même sans minuteur. @type {number|null} */
+  static #armedFor = null;
+
+  /** Tous les combien le MJ relit l'heure de la séance. @type {number} */
+  static #WATCH_INTERVAL = 30000;
+
   /** Le panneau des notes est-il déplié ? @type {boolean} */
   static #notesOpen = false;
 
@@ -310,9 +319,13 @@ export class WaitingRoom {
     if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
 
     const next = this.nextSession;
+    // Retenue même quand aucun minuteur ne suit : c'est à cette valeur que la
+    // veille compare pour savoir si le MJ a déplacé la séance depuis.
+    this.#armedFor = next?.getTime() ?? null;
+    this.#watchSessionDate();
     if (!next) return;
 
-    const delay = next.getTime() - Date.now();
+    const delay = this.#armedFor - Date.now();
     // Au-delà de ~24,8 jours, le délai déborde l'entier signé de setTimeout,
     // qui se déclencherait alors sur-le-champ. Une séance si lointaine attendra
     // la prochaine connexion du MJ.
@@ -338,9 +351,41 @@ export class WaitingRoom {
     const {playlist, playlistSound} = game.scenes?.active ?? {};
     if (playlistSound) await playlistSound.update({playing: true});
     else if (playlist) await playlist.playAll();
+    // Le silence ne doit pas passer pour une panne : ou bien la scène active
+    // n'a pas de musique, ou bien aucune scène n'est activée.
+    else ui.notifications.info(game.i18n.localize("FQCOSM.waitingRoom.noSessionMusic"));
   }
 
   /** Désarme le minuteur de début de séance. @returns {void} */
+  /**
+   * Foundry n'annonce par aucun hook que l'heure de la séance a changé dans la
+   * configuration du monde. Le MJ la relit donc de loin en loin : sans cela,
+   * une heure posée ou déplacée après le chargement n'armerait jamais rien.
+   *
+   * @returns {void}
+   */
+  static #watchSessionDate() {
+    if (this.#sessionWatch !== null) return;
+
+    this.#sessionWatch = window.setInterval(() => {
+      if ((this.nextSession?.getTime() ?? null) !== this.#armedFor) this.armSessionStart();
+    }, this.#WATCH_INTERVAL);
+  }
+
+  /**
+   * Arrête le minuteur et la veille : plus rien n'attend la séance.
+   *
+   * @returns {void}
+   */
+  static disarmSessionStart() {
+    this.#disarmSessionStart();
+    if (this.#sessionWatch !== null) {
+      window.clearInterval(this.#sessionWatch);
+      this.#sessionWatch = null;
+    }
+    this.#armedFor = null;
+  }
+
   static #disarmSessionStart() {
     if (this.#sessionTimer === null) return;
     window.clearTimeout(this.#sessionTimer);

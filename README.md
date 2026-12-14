@@ -78,6 +78,18 @@ entière sinon. C'est le client du MJ qui lance la lecture, par le même chemin
 que Foundry lors de l'activation d'une scène, afin que toute la table l'entende
 ensemble ; les joueurs n'ont pas la main sur les playlists du monde.
 
+Le MJ relit l'heure de la séance toutes les trente secondes. Foundry n'annonce
+par aucun hook qu'elle a changé dans la configuration du monde : sans cette
+veille, une heure posée ou déplacée après le chargement n'armerait jamais rien.
+
+Si la scène active n'a pas de musique — ou si aucune scène n'est activée —, le
+MJ en est averti, plutôt que de se demander ce qui a échoué. Pour éprouver la
+lecture sans attendre l'heure :
+
+```js
+game.modules.get("fq-cosmetic-features").api.waitingRoom.startSessionMusic();
+```
+
 Réglage : **Lancer la musique de la scène au début de la séance**, actif par
 défaut.
 
@@ -90,7 +102,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 80 vérifications
+npm test        # Vitest — 85 vérifications
 npm run lint    # ESLint
 ```
 
