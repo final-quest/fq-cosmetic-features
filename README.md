@@ -46,6 +46,19 @@ game.modules.get("fq-cosmetic-features").api.waitingRoom.close();
 Foundry VTT v14. Aucune dépendance : le module ne suppose ni système de jeu ni
 autre module.
 
+## Développement
+
+```
+npm install
+npm test        # Vitest — 49 vérifications
+npm run lint    # ESLint
+```
+
+Les tests ne lancent ni Foundry ni serveur : `tests/fixtures/foundry.js` monte
+un harnais minimal (`game`, `Hooks`, `CONST`, `ui`, `foundry`) sur un DOM jsdom,
+et chaque suite décrit le monde qui l'intéresse — une séance programmée, une
+table à moitié arrivée, une porte déjà ouverte.
+
 ## Licence
 
 MIT — voir [LICENSE](LICENSE).

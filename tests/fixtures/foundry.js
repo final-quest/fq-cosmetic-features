@@ -1,0 +1,157 @@
+/**
+ * Harnais Foundry : pose les globals dont le module a besoin (`game`, `Hooks`,
+ * `CONST`, `ui`, `foundry`) sans charger Foundry, et les retire ensuite. Chaque
+ * test décrit le monde qui l'intéresse ; tout le reste a un défaut sûr.
+ */
+
+/** Identifiant du module, répété ici pour que le harnais reste autonome. */
+const MODULE_ID = "fq-cosmetic-features";
+
+/**
+ * Construit un utilisateur tel que `game.users` l'expose.
+ *
+ * @param {object} options
+ * @returns {object} un utilisateur mockable
+ */
+export function makeUser({
+  id,
+  name,
+  role = 1,
+  active = false,
+  isGM = false,
+  avatar = `icons/${id}.webp`,
+  color = "#aabbcc",
+} = {}) {
+  return { id, name, role, active, isGM, avatar, color: { css: color } };
+}
+
+/**
+ * Le casting par défaut : le MJ et un joueur à la table, deux joueurs attendus,
+ * et un compte désactivé (rôle NONE) qui ne doit jamais apparaître.
+ *
+ * Présents triés : Lyrkhan, Pakhur. Absents : Amseht, Sefu.
+ *
+ * @returns {Array<object>}
+ */
+export function makeDefaultUsers() {
+  return [
+    makeUser({ id: "gm", name: "Lyrkhan", role: 4, active: true, isGM: true }),
+    makeUser({ id: "p1", name: "Pakhur", active: true, avatar: "" }),
+    makeUser({ id: "p2", name: "Amseht" }),
+    makeUser({ id: "p3", name: "Sefu" }),
+    makeUser({ id: "off", name: "Compte désactivé", role: 0 }),
+  ];
+}
+
+/**
+ * Installe les globals Foundry.
+ *
+ * @param {object}       [options]
+ * @param {Array<object>}[options.users]       - La table. Défaut : `makeDefaultUsers()`.
+ * @param {boolean}      [options.isGM]        - Ce client est-il celui du MJ ?
+ * @param {Date|string}  [options.nextSession] - L'heure de la prochaine séance.
+ * @param {string}       [options.title]       - Le titre du monde.
+ * @param {string}       [options.background]  - L'image de fond du monde.
+ *
+ * @returns {object} des sondes sur le monde installé
+ */
+export function installFoundry({
+  users = makeDefaultUsers(),
+  isGM = false,
+  nextSession = null,
+  title = "Les Chroniques d'Eizh",
+  background = null,
+} = {}) {
+  const notifications = [];
+  const hooks = new Map();
+  let nextHookId = 1;
+
+  globalThis.CONST = {
+    USER_ROLES: { NONE: 0, PLAYER: 1, TRUSTED: 2, ASSISTANT: 3, GAMEMASTER: 4 },
+    DEFAULT_TOKEN: "icons/svg/mystery-man.svg",
+  };
+
+  globalThis.Hooks = {
+    on(name, fn) {
+      const id = nextHookId++;
+      hooks.set(id, { name, fn });
+      return id;
+    },
+    off(_name, id) {
+      hooks.delete(id);
+    },
+    once() {},
+    callAll(name, ...args) {
+      for (const hook of [...hooks.values()]) if (hook.name === name) hook.fn(...args);
+    },
+  };
+
+  globalThis.ui = {
+    notifications: {
+      info: (message) => notifications.push({ level: "info", message }),
+      warn: (message) => notifications.push({ level: "warn", message }),
+    },
+  };
+
+  globalThis.foundry = { utils: { getRoute: (path) => `/${path}` } };
+
+  const registered = new Map();
+  const values = new Map();
+
+  globalThis.game = {
+    modules: new Map([[MODULE_ID, {}]]),
+    user: { isGM },
+    users,
+    world: {
+      title,
+      background,
+      nextSession: nextSession instanceof Date ? nextSession.toISOString() : nextSession,
+    },
+    i18n: {
+      lang: "fr",
+      localize: (key) => key,
+      format: (key, data) => `${key}:${JSON.stringify(data)}`,
+    },
+    settings: {
+      register(scope, key, config) {
+        registered.set(`${scope}.${key}`, config);
+        values.set(`${scope}.${key}`, config.default);
+      },
+      get(scope, key) {
+        return values.get(`${scope}.${key}`);
+      },
+      async set(scope, key, value) {
+        values.set(`${scope}.${key}`, value);
+        await registered.get(`${scope}.${key}`)?.onChange?.(value);
+        return value;
+      },
+    },
+  };
+
+  return {
+    notifications,
+    /** La déclaration d'un réglage du module, telle qu'elle a été enregistrée. */
+    settingOf: (key) => registered.get(`${MODULE_ID}.${key}`),
+    /** La valeur courante d'un réglage du module. */
+    valueOf: (key) => values.get(`${MODULE_ID}.${key}`),
+    /** Combien de hooks sont posés en ce moment. */
+    hookCount: () => hooks.size,
+    /** Déclenche un hook, comme Foundry le ferait. */
+    fire: (name, ...args) => globalThis.Hooks.callAll(name, ...args),
+  };
+}
+
+/** Retire les globals et vide le DOM. */
+export function teardownFoundry() {
+  document.body.replaceChildren();
+  delete globalThis.game;
+  delete globalThis.Hooks;
+  delete globalThis.CONST;
+  delete globalThis.ui;
+  delete globalThis.foundry;
+}
+
+/** Une date à N minutes d'ici. */
+export function inMinutes(minutes) {
+  return new Date(Date.now() + minutes * 60000);
+}
