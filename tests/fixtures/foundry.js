@@ -61,8 +61,13 @@ export function installFoundry({
   nextSession = null,
   title = "Les Chroniques d'Eizh",
   background = null,
+  character = null,
+  journals = [],
+  sceneAudio = null,
 } = {}) {
   const notifications = [];
+  const opened = [];
+  const played = [];
   const hooks = new Map();
   let nextHookId = 1;
 
@@ -91,6 +96,7 @@ export function installFoundry({
       info: (message) => notifications.push({ level: "info", message }),
       warn: (message) => notifications.push({ level: "warn", message }),
     },
+    journal: { renderPopout: () => opened.push({ journal: true }) },
   };
 
   globalThis.foundry = { utils: { getRoute: (path) => `/${path}` } };
@@ -98,10 +104,31 @@ export function installFoundry({
   const registered = new Map();
   const values = new Map();
 
+  // La scène active et son audio, dans les trois cas que le code distingue :
+  // un son désigné, une playlist entière, ou rien à jouer.
+  const scenes = {
+    sound: {
+      playlist: { id: "pl", playAll: async () => played.push({ playlist: true }) },
+      playlistSound: { update: async (data) => played.push({ sound: true, ...data }) },
+    },
+    playlist: {
+      playlist: { playAll: async () => played.push({ playlist: true }) },
+      playlistSound: null,
+    },
+    silent: { playlist: null, playlistSound: null },
+  };
+
   globalThis.game = {
     modules: new Map([[MODULE_ID, {}]]),
-    user: { isGM },
+    user: {
+      isGM,
+      character: character
+        ? { name: character, sheet: { render: (options) => opened.push({ sheet: character, options }) } }
+        : null,
+    },
     users,
+    journal: journals.map((visible, index) => ({ id: `j${index}`, visible })),
+    scenes: { active: sceneAudio ? scenes[sceneAudio] : null },
     world: {
       title,
       background,
@@ -130,6 +157,10 @@ export function installFoundry({
 
   return {
     notifications,
+    /** Ce que le joueur a ouvert depuis le voile. */
+    opened,
+    /** Ce qui a été mis en lecture. */
+    played,
     /** La déclaration d'un réglage du module, telle qu'elle a été enregistrée. */
     settingOf: (key) => registered.get(`${MODULE_ID}.${key}`),
     /** La valeur courante d'un réglage du module. */

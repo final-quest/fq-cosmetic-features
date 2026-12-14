@@ -8,7 +8,12 @@ describe("harnais vitest (smoke)", () => {
   });
 
   it("nomme les réglages du module", () => {
-    expect(SETTINGS).toEqual({ waitingRoom: "waitingRoom", doorOpenedFor: "doorOpenedFor" });
+    expect(SETTINGS).toEqual({
+      waitingRoom: "waitingRoom",
+      waitingRoomAccess: "waitingRoomAccess",
+      sessionMusic: "sessionMusic",
+      doorOpenedFor: "doorOpenedFor",
+    });
   });
 
   it("installFoundry() pose les globals attendus", () => {

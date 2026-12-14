@@ -17,4 +17,5 @@ Hooks.once("setup", () => {
 
 Hooks.once("ready", () => {
   WaitingRoom.autoShow();
+  WaitingRoom.armSessionStart();
 });

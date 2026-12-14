@@ -32,20 +32,23 @@ export class WaitingRoom {
   /** Le garde qui retient le clavier. @type {((event: KeyboardEvent) => void)|null} */
   static #keyGuard = null;
 
+  /** Le minuteur du MJ jusqu'au début de la séance. @type {number|null} */
+  static #sessionTimer = null;
+
   /**
-     * Le voile est-il à l'écran ?
-     *
-     * @returns {boolean}
-     */
+   * Le voile est-il à l'écran ?
+   *
+   * @returns {boolean}
+   */
   static get isOpen() {
     return !!this.#element;
   }
 
   /**
-     * L'heure de la prochaine séance, telle que le monde la porte.
-     *
-     * @returns {Date|null} La date, ou `null` si le monde n'en annonce aucune.
-     */
+   * L'heure de la prochaine séance, telle que le monde la porte.
+   *
+   * @returns {Date|null} La date, ou `null` si le monde n'en annonce aucune.
+   */
   static get nextSession() {
     const raw = game.world?.nextSession;
     if (!raw) return null;
@@ -54,15 +57,15 @@ export class WaitingRoom {
   }
 
   /**
-     * Enregistre les réglages du module. À appeler au hook `init`.
-     *
-     * - `waitingRoom` : l'interrupteur de la fonctionnalité, actif par défaut.
-     * - `doorOpenedFor` : l'heure de séance pour laquelle le MJ a déjà ouvert la
-     *   porte. Hors écran de configuration. Comparée à `nextSession`, elle se
-     *   périme d'elle-même dès que le MJ programme la séance suivante.
-     *
-     * @returns {void}
-     */
+   * Enregistre les réglages du module. À appeler au hook `init`.
+   *
+   * - `waitingRoom` : l'interrupteur de la fonctionnalité, actif par défaut.
+   * - `doorOpenedFor` : l'heure de séance pour laquelle le MJ a déjà ouvert la
+   *   porte. Hors écran de configuration. Comparée à `nextSession`, elle se
+   *   périme d'elle-même dès que le MJ programme la séance suivante.
+   *
+   * @returns {void}
+   */
   static registerSettings() {
     game.settings.register(MODULE_ID, SETTINGS.waitingRoom, {
       scope: "world",
@@ -74,6 +77,26 @@ export class WaitingRoom {
       onChange: enabled => {
         if (!enabled) WaitingRoom.close();
       }
+    });
+
+    game.settings.register(MODULE_ID, SETTINGS.waitingRoomAccess, {
+      scope: "world",
+      config: true,
+      type: Boolean,
+      default: true,
+      name: "FQCOSM.settings.waitingRoomAccess.name",
+      hint: "FQCOSM.settings.waitingRoomAccess.hint",
+      onChange: () => WaitingRoom.refreshActions()
+    });
+
+    game.settings.register(MODULE_ID, SETTINGS.sessionMusic, {
+      scope: "world",
+      config: true,
+      type: Boolean,
+      default: true,
+      name: "FQCOSM.settings.sessionMusic.name",
+      hint: "FQCOSM.settings.sessionMusic.hint",
+      onChange: () => WaitingRoom.armSessionStart()
     });
 
     game.settings.register(MODULE_ID, SETTINGS.doorOpenedFor, {
@@ -88,11 +111,11 @@ export class WaitingRoom {
   }
 
   /**
-     * Décide, à la connexion, si ce client doit patienter. Le MJ n'est jamais
-     * retenu : il reçoit seulement un rappel que ses joueurs, eux, le sont.
-     *
-     * @returns {void}
-     */
+   * Décide, à la connexion, si ce client doit patienter. Le MJ n'est jamais
+   * retenu : il reçoit seulement un rappel que ses joueurs, eux, le sont.
+   *
+   * @returns {void}
+   */
   static autoShow() {
     if (!game.settings.get(MODULE_ID, SETTINGS.waitingRoom)) return;
 
@@ -112,16 +135,16 @@ export class WaitingRoom {
   }
 
   /**
-     * Pose le voile.
-     *
-     * @param {object} [options]
-     * @param {Date}   [options.until] - L'heure attendue. Par défaut celle du
-     *                                   monde, ou dans une heure à défaut : de
-     *                                   quoi regarder l'écran sans programmer
-     *                                   de séance.
-     *
-     * @returns {void}
-     */
+   * Pose le voile.
+   *
+   * @param {object} [options]
+   * @param {Date}   [options.until] - L'heure attendue. Par défaut celle du
+   *                                   monde, ou dans une heure à défaut : de
+   *                                   quoi regarder l'écran sans programmer
+   *                                   de séance.
+   *
+   * @returns {void}
+   */
   static show({until} = {}) {
     const target = until instanceof Date && !Number.isNaN(until.getTime())
       ? until
@@ -131,6 +154,7 @@ export class WaitingRoom {
     if (this.#element) {
       this.#paintCountdown();
       this.#paintGuests();
+      this.#paintActions();
       return;
     }
 
@@ -139,6 +163,7 @@ export class WaitingRoom {
     document.body.append(element);
     this.#paintCountdown();
     this.#paintGuests();
+    this.#paintActions();
 
     // La liste se tient à jour d'elle-même : quelqu'un arrive, se renomme,
     // change d'avatar.
@@ -150,7 +175,12 @@ export class WaitingRoom {
     // qui ouvriraient des fenêtres derrière lui. On les retient en amont de
     // `document`, sans jamais toucher au comportement du navigateur : F5 et
     // les outils de développement restent intacts.
-    this.#keyGuard = event => event.stopPropagation();
+    this.#keyGuard = event => {
+      // Ce qui part d'une fenêtre Foundry la regarde : une fiche ouverte depuis
+      // le voile doit rester utilisable, barre de recherche comprise.
+      if (event.target?.closest?.(".application, .app, dialog")) return;
+      event.stopPropagation();
+    };
     window.addEventListener("keydown", this.#keyGuard, {capture: true});
 
     this.#ticker = window.setInterval(() => this.#tick(), 1000);
@@ -158,13 +188,13 @@ export class WaitingRoom {
   }
 
   /**
-     * Retire le voile et tout ce qu'il a posé.
-     *
-     * @param {object}  [options]
-     * @param {boolean} [options.animate=true] - Fondre la sortie.
-     *
-     * @returns {void}
-     */
+   * Retire le voile et tout ce qu'il a posé.
+   *
+   * @param {object}  [options]
+   * @param {boolean} [options.animate=true] - Fondre la sortie.
+   *
+   * @returns {void}
+   */
   static close({animate = true} = {}) {
     const element = this.#element;
     if (!element) return;
@@ -195,13 +225,13 @@ export class WaitingRoom {
   }
 
   /**
-     * Ouvre la porte à tout le monde, sans attendre l'heure.
-     *
-     * Point d'entrée des macros :
-     * `game.modules.get("fq-cosmetic-features").api.waitingRoom.openDoor()`
-     *
-     * @returns {Promise<void>}
-     */
+   * Ouvre la porte à tout le monde, sans attendre l'heure.
+   *
+   * Point d'entrée des macros :
+   * `game.modules.get("fq-cosmetic-features").api.waitingRoom.openDoor()`
+   *
+   * @returns {Promise<void>}
+   */
   static async openDoor() {
     if (!game.user.isGM) {
       ui.notifications.warn(game.i18n.localize("FQCOSM.waitingRoom.gmOnly"));
@@ -210,7 +240,73 @@ export class WaitingRoom {
     // `diff: false` : sans lui, rouvrir la porte pour la même séance ne
     // modifierait pas le document et aucun client ne serait rappelé.
     await game.settings.set(MODULE_ID, SETTINGS.doorOpenedFor, game.world?.nextSession ?? "", {diff: false});
+
+    // La séance commence maintenant : le minuteur n'a plus lieu d'être, et la
+    // musique part tout de suite plutôt qu'à l'heure prévue.
+    this.#disarmSessionStart();
+    await this.startSessionMusic();
+
     ui.notifications.info(game.i18n.localize("FQCOSM.waitingRoom.doorOpened"));
+  }
+
+  /**
+   * Repeint la barre d'accès du voile, s'il est à l'écran. Appelée quand le MJ
+   * bascule le réglage en cours de séance.
+   *
+   * @returns {void}
+   */
+  static refreshActions() {
+    this.#paintActions();
+  }
+
+  /**
+   * Côté MJ : arme le début de la séance. À l'heure dite, la musique de la
+   * scène active démarre pour toute la table. Indépendant du voile — le MJ ne
+   * patiente pas, mais c'est lui qui a la main sur les playlists.
+   *
+   * @returns {void}
+   */
+  static armSessionStart() {
+    this.#disarmSessionStart();
+    if (!game.user.isGM) return;
+    if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
+
+    const next = this.nextSession;
+    if (!next) return;
+
+    const delay = next.getTime() - Date.now();
+    // Au-delà de ~24,8 jours, le délai déborde l'entier signé de setTimeout,
+    // qui se déclencherait alors sur-le-champ. Une séance si lointaine attendra
+    // la prochaine connexion du MJ.
+    if (delay <= 0 || delay > 2147483647) return;
+
+    this.#sessionTimer = window.setTimeout(() => {
+      this.#sessionTimer = null;
+      this.startSessionMusic();
+    }, delay);
+  }
+
+  /**
+   * Lance la musique de la scène active, par le même chemin que Foundry quand
+   * une scène est activée : le son désigné s'il y en a un, la playlist entière
+   * sinon. Sans scène active, sans playlist, ou chez un joueur, ne fait rien.
+   *
+   * @returns {Promise<void>}
+   */
+  static async startSessionMusic() {
+    if (!game.user.isGM) return;
+    if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
+
+    const {playlist, playlistSound} = game.scenes?.active ?? {};
+    if (playlistSound) await playlistSound.update({playing: true});
+    else if (playlist) await playlist.playAll();
+  }
+
+  /** Désarme le minuteur de début de séance. @returns {void} */
+  static #disarmSessionStart() {
+    if (this.#sessionTimer === null) return;
+    window.clearTimeout(this.#sessionTimer);
+    this.#sessionTimer = null;
   }
 
   /* -------------------------------------------- */
@@ -218,11 +314,11 @@ export class WaitingRoom {
   /* -------------------------------------------- */
 
   /**
-     * Construit le voile. Le texte qui vient des données (titre du monde, noms)
-     * est posé en `textContent`, jamais en HTML.
-     *
-     * @returns {HTMLElement}
-     */
+   * Construit le voile. Le texte qui vient des données (titre du monde, noms)
+   * est posé en `textContent`, jamais en HTML.
+   *
+   * @returns {HTMLElement}
+   */
   static #build() {
     const element = document.createElement("div");
     element.id = "fq-waiting-room";
@@ -243,6 +339,7 @@ export class WaitingRoom {
                     </h2>
                     <ul class="fq-wr-guests"></ul>
                 </section>
+                <nav class="fq-wr-actions"></nav>
                 <footer class="fq-wr-footer"></footer>
             </section>`;
 
@@ -264,10 +361,10 @@ export class WaitingRoom {
   }
 
   /**
-     * Bat la seconde : repeint le décompte, et ouvre la porte à zéro.
-     *
-     * @returns {void}
-     */
+   * Bat la seconde : repeint le décompte, et ouvre la porte à zéro.
+   *
+   * @returns {void}
+   */
   static #tick() {
     if (!this.#element || !this.#target) return;
     if (this.#target.getTime() - Date.now() <= 0) {
@@ -278,11 +375,11 @@ export class WaitingRoom {
   }
 
   /**
-     * Repeint le décompte. Les jours ne s'affichent que s'il en reste, et les
-     * heures que si la séance n'est pas dans l'heure.
-     *
-     * @returns {void}
-     */
+   * Repeint le décompte. Les jours ne s'affichent que s'il en reste, et les
+   * heures que si la séance n'est pas dans l'heure.
+   *
+   * @returns {void}
+   */
   static #paintCountdown() {
     const countdown = this.#element?.querySelector(".fq-wr-countdown");
     if (!countdown || !this.#target) return;
@@ -320,11 +417,11 @@ export class WaitingRoom {
   }
 
   /**
-     * Repeint la table : qui est déjà là, qui manque encore. Les présents
-     * d'abord, puis l'ordre alphabétique.
-     *
-     * @returns {void}
-     */
+   * Repeint la table : qui est déjà là, qui manque encore. Les présents
+   * d'abord, puis l'ordre alphabétique.
+   *
+   * @returns {void}
+   */
   static #paintGuests() {
     const list = this.#element?.querySelector(".fq-wr-guests");
     if (!list) return;
@@ -370,12 +467,67 @@ export class WaitingRoom {
   }
 
   /**
-     * Met une date dans la langue de l'utilisateur, sans les secondes.
-     *
-     * @param {Date} date - La date à écrire.
-     *
-     * @returns {string}
-     */
+   * Repeint la barre d'accès : ce que le joueur peut consulter en patientant.
+   * Chaque bouton n'apparaît que s'il mène quelque part.
+   *
+   * @returns {void}
+   */
+  static #paintActions() {
+    const actions = this.#element?.querySelector(".fq-wr-actions");
+    if (!actions) return;
+
+    actions.replaceChildren();
+    if (!game.settings.get(MODULE_ID, SETTINGS.waitingRoomAccess)) return;
+
+    // La fiche du personnage assigné à cet utilisateur.
+    const character = game.user.character;
+    if (character) {
+      actions.append(this.#actionButton("fa-id-badge", "FQCOSM.waitingRoom.openSheet",
+        () => character.sheet?.render({force: true})));
+    }
+
+    // Le répertoire des journaux en fenêtre flottante : elle passe au-dessus du
+    // voile, et le joueur y retrouve ses dossiers et sa recherche plutôt qu'une
+    // liste que ce module aurait à tenir.
+    if (game.journal?.some(entry => entry.visible)) {
+      actions.append(this.#actionButton("fa-book-open", "FQCOSM.waitingRoom.openJournal",
+        () => ui.journal?.renderPopout()));
+    }
+  }
+
+  /**
+   * Un bouton de la barre d'accès.
+   *
+   * @param {string}   icon    - La classe Font Awesome de l'icône.
+   * @param {string}   key     - La clé de traduction du libellé.
+   * @param {Function} onClick - Ce que le bouton ouvre.
+   *
+   * @returns {HTMLButtonElement}
+   */
+  static #actionButton(icon, key, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "fq-wr-action";
+
+    const glyph = document.createElement("i");
+    glyph.className = "fa-solid " + icon;
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.textContent = game.i18n.localize(key);
+
+    button.append(glyph, label);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  /**
+   * Met une date dans la langue de l'utilisateur, sans les secondes.
+   *
+   * @param {Date} date - La date à écrire.
+   *
+   * @returns {string}
+   */
   static #formatDate(date) {
     return date.toLocaleString(game.i18n.lang, {
       weekday: "long",

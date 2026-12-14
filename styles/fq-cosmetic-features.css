@@ -5,7 +5,10 @@
 .fq-waiting-room {
     position: fixed;
     inset: 0;
-    z-index: 100000;
+    /* Sous les fenêtres de Foundry (--z-index-window : 100), au-dessus de son
+       interface (--z-index-ui : 60) : une fiche ou un journal ouvert depuis le
+       voile doit rester lisible et cliquable par-dessus lui. */
+    z-index: calc(var(--z-index-window, 100) - 10);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -209,6 +212,52 @@
 .fq-wr-crown {
     font-size: 0.7rem;
     color: #e8d6a8;
+    opacity: 0.8;
+}
+
+/* -------------------------------------------- */
+/*  Barre d'accès                               */
+/* -------------------------------------------- */
+
+.fq-wr-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    justify-content: center;
+}
+
+/* Rien à consulter : pas de rangée vide ni de gouttière orpheline. */
+.fq-wr-actions:empty {
+    display: none;
+}
+
+.fq-wr-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: auto;
+    margin: 0;
+    padding: 0.45rem 1.1rem;
+    font-family: inherit;
+    font-size: 0.85rem;
+    line-height: 1.2;
+    color: inherit;
+    text-shadow: inherit;
+    background: rgb(201 168 106 / 10%);
+    border: 1px solid rgb(201 168 106 / 35%);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.fq-wr-action:hover,
+.fq-wr-action:focus-visible {
+    background: rgb(201 168 106 / 22%);
+    border-color: rgb(201 168 106 / 60%);
+}
+
+.fq-wr-action i {
+    font-size: 0.8rem;
     opacity: 0.8;
 }
 

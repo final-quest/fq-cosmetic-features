@@ -19,6 +19,16 @@ que Foundry porte déjà sur le monde (*Paramètres → Configuration du monde*)
 
 Réglage : **Salle d'attente avant la séance**, actif par défaut.
 
+### Consulter sa fiche et ses journaux
+
+Patienter ne veut pas dire fixer un compte à rebours. Deux boutons ouvrent la
+fiche du personnage assigné et le répertoire des journaux ; les fenêtres
+s'affichent par-dessus le voile et restent utilisables jusqu'au début de la
+séance. Chaque bouton n'apparaît que s'il mène quelque part.
+
+Réglage : **Consulter sa fiche et ses journaux pendant l'attente**, actif par
+défaut.
+
 ### Ouvrir la porte en avance
 
 Tout le monde est là à 20 h 45 pour une séance à 21 h ? Le MJ lève le voile chez
@@ -41,6 +51,17 @@ game.modules.get("fq-cosmetic-features").api.waitingRoom.show();
 game.modules.get("fq-cosmetic-features").api.waitingRoom.close();
 ```
 
+## Musique de début de séance
+
+À l'heure dite — ou dès que le MJ ouvre la porte en avance — la musique de la
+scène active démarre : le son que la scène désigne s'il y en a un, sa playlist
+entière sinon. C'est le client du MJ qui lance la lecture, par le même chemin
+que Foundry lors de l'activation d'une scène, afin que toute la table l'entende
+ensemble ; les joueurs n'ont pas la main sur les playlists du monde.
+
+Réglage : **Lancer la musique de la scène au début de la séance**, actif par
+défaut.
+
 ## Compatibilité
 
 Foundry VTT v14. Aucune dépendance : le module ne suppose ni système de jeu ni
@@ -50,7 +71,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 49 vérifications
+npm test        # Vitest — 68 vérifications
 npm run lint    # ESLint
 ```
 
