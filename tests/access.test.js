@@ -7,7 +7,7 @@ import { inMinutes, installFoundry, teardownFoundry } from "./fixtures/foundry.j
 async function veilWith(options = {}) {
   const world = installFoundry({ nextSession: inMinutes(45), ...options });
   WaitingRoom.registerSettings();
-  WaitingRoom.registerPackSettings();
+  WaitingRoom.registerWorldSettings();
 
   const chosen = (options.packs ?? []).filter((p) => p.chosen).map((p) => p.collection);
   if (chosen.length) await game.settings.set(MODULE_ID, SETTINGS.notesPacks, chosen);
@@ -87,7 +87,7 @@ describe("la liste des compendiums", () => {
         { title: "Objets", collection: "eizh.objets", documentName: "Item" },
       ],
     });
-    WaitingRoom.registerPackSettings();
+    WaitingRoom.registerWorldSettings();
 
     const setting = world.settingOf(SETTINGS.notesPacks);
     expect(setting.default).toEqual([]);

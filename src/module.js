@@ -13,7 +13,7 @@ Hooks.once("init", () => {
 Hooks.once("setup", () => {
   // Les compendiums n'existent qu'à partir d'ici : leurs cases à cocher ne
   // peuvent pas être posées à l'`init`.
-  WaitingRoom.registerPackSettings();
+  WaitingRoom.registerWorldSettings();
 
   const module = game.modules.get(MODULE_ID);
   if (module) module.api = {waitingRoom: WaitingRoom};

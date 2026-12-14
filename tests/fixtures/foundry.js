@@ -55,6 +55,12 @@ export function makeDefaultUsers() {
  *
  * @returns {object} des sondes sur le monde installé
  */
+/** Une collection à la façon de Foundry : itérable, et interrogeable par id. */
+function makeCollection(documents) {
+  documents.get = (id) => documents.find((document) => document.id === id) ?? undefined;
+  return documents;
+}
+
 export function installFoundry({
   users = makeDefaultUsers(),
   isGM = false,
@@ -196,13 +202,16 @@ export function installFoundry({
     })),
     scenes: { active: sceneAudio ? scenes[sceneAudio] : null },
     // `played` tient un journal ordonné : on y lit que l'arrêt précède bien
-    // la lecture.
-    playlists: playlists.map((playlist) => ({
+    // la lecture. La collection est itérable et interrogeable par id, comme
+    // celle de Foundry.
+    playlists: makeCollection(playlists.map((playlist) => ({
       id: playlist.id,
+      name: playlist.name ?? playlist.id,
       playing: playlist.playing ?? false,
       sounds: (playlist.sounds ?? []).map((playing) => ({ playing })),
+      playAll: async () => played.push({ playlist: playlist.id }),
       stopAll: async () => played.push({ stopped: playlist.id }),
-    })),
+    }))),
     world: {
       title,
       background,

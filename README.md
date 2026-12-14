@@ -104,6 +104,18 @@ game.modules.get("fq-cosmetic-features").api.waitingRoom.startSessionMusic();
 Réglage : **Lancer la musique de la scène au début de la séance**, actif par
 défaut.
 
+## Ambiance de la salle d'attente
+
+Le réglage **Playlist de la salle d'attente** désigne ce qui accompagne
+l'attente. Elle prend la main — les autres ambiances coupées, de la même
+façon qu'au début de la séance — dès que le MJ repousse la prochaine séance
+vers le futur. Le mouvement est le même dans les deux sens : l'heure arrive,
+la scène prend la main ; l'heure recule, l'attente la reprend.
+
+Rien ne bouge tant qu'aucune playlist n'est choisie, ni quand la séance est
+déplacée vers une date passée. Ce réglage est indépendant de la musique de
+séance : couper l'une ne désarme pas l'autre.
+
 ## Compatibilité
 
 Foundry VTT v14. Aucune dépendance : le module ne suppose ni système de jeu ni
@@ -113,7 +125,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 96 vérifications
+npm test        # Vitest — 102 vérifications
 npm run lint    # ESLint
 ```
 

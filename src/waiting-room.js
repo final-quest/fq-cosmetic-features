@@ -282,13 +282,14 @@ export class WaitingRoom {
   }
 
   /**
-   * Pose la liste des compendiums que le MJ peut verser aux notes : un seul
-   * réglage, dont les choix sont les compendiums de journaux du monde. À
-   * appeler au hook `setup` — `game.packs` n'existe pas encore à l'`init`.
+   * Pose les réglages dont les choix sont des documents du monde : les
+   * compendiums versés aux notes, et la playlist de la salle d'attente. À
+   * appeler au hook `setup` — ni `game.packs` ni `game.playlists` n'existent
+   * encore à l'`init`.
    *
    * @returns {void}
    */
-  static registerPackSettings() {
+  static registerWorldSettings() {
     const fields = foundry.data.fields;
     const choices = {};
     for (const pack of this.#allJournalPacks()) choices[pack.collection] = pack.title;
@@ -304,6 +305,20 @@ export class WaitingRoom {
       default: [],
       onChange: () => WaitingRoom.refreshActions()
     });
+
+    const playlists = {"": game.i18n.localize("FQCOSM.settings.waitingRoomPlaylist.none")};
+    for (const playlist of game.playlists ?? []) playlists[playlist.id] = playlist.name;
+
+    game.settings.register(MODULE_ID, SETTINGS.waitingRoomPlaylist, {
+      name: "FQCOSM.settings.waitingRoomPlaylist.name",
+      hint: "FQCOSM.settings.waitingRoomPlaylist.hint",
+      scope: "world",
+      config: true,
+      type: String,
+      choices: playlists,
+      default: "",
+      onChange: () => WaitingRoom.armSessionStart()
+    });
   }
 
   /**
@@ -316,13 +331,16 @@ export class WaitingRoom {
   static armSessionStart() {
     this.#disarmSessionStart();
     if (!game.user.isGM) return;
-    if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
 
     const next = this.nextSession;
     // Retenue même quand aucun minuteur ne suit : c'est à cette valeur que la
     // veille compare pour savoir si le MJ a déplacé la séance depuis.
     this.#armedFor = next?.getTime() ?? null;
+    // La veille tourne pour tout MJ : elle sert aussi à rendre la main à
+    // l'ambiance d'attente, que la musique de séance soit demandée ou non.
     this.#watchSessionDate();
+
+    if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
     if (!next) return;
 
     const delay = this.#armedFor - Date.now();
@@ -396,8 +414,46 @@ export class WaitingRoom {
     if (this.#sessionWatch !== null) return;
 
     this.#sessionWatch = window.setInterval(() => {
-      if ((this.nextSession?.getTime() ?? null) !== this.#armedFor) this.armSessionStart();
+      const next = this.nextSession?.getTime() ?? null;
+      if (next === this.#armedFor) return;
+
+      // La séance a bougé. Si elle repart vers le futur, la table retourne en
+      // attente : son ambiance reprend la main sur ce qui jouait.
+      const backToWaiting = (next !== null) && (next > Date.now());
+      this.armSessionStart();
+      if (backToWaiting) this.startWaitingMusic();
     }, this.#WATCH_INTERVAL);
+  }
+
+  /**
+   * Remet l'ambiance de la salle d'attente, le reste coupé comme au début de
+   * la séance. Sans playlist choisie, le module ne touche à rien.
+   *
+   * @returns {Promise<void>}
+   */
+  static async startWaitingMusic() {
+    if (!game.user.isGM) return;
+
+    const playlist = this.#waitingPlaylist();
+    if (!playlist) return;
+
+    await this.#stopOtherMusic(playlist);
+    if (!playlist.playing) await playlist.playAll();
+  }
+
+  /**
+   * La playlist que le MJ a choisie pour l'attente.
+   *
+   * @returns {object|null}
+   */
+  static #waitingPlaylist() {
+    try {
+      const id = game.settings.get(MODULE_ID, SETTINGS.waitingRoomPlaylist);
+      return id ? (game.playlists?.get(id) ?? null) : null;
+    } catch {
+      // Le réglage n'est posé qu'au `setup`.
+      return null;
+    }
   }
 
   /**

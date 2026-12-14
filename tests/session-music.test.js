@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SETTINGS } from "../src/constants.js";
+import { MODULE_ID, SETTINGS } from "../src/constants.js";
 import { WaitingRoom } from "../src/waiting-room.js";
 import { inMinutes, installFoundry, teardownFoundry } from "./fixtures/foundry.js";
 
@@ -7,6 +7,7 @@ import { inMinutes, installFoundry, teardownFoundry } from "./fixtures/foundry.j
 function start(options) {
   const world = installFoundry({ isGM: true, nextSession: inMinutes(30), ...options });
   WaitingRoom.registerSettings();
+  WaitingRoom.registerWorldSettings();
   return world;
 }
 
@@ -246,5 +247,92 @@ describe("avant de lancer la musique de la scène", () => {
     expect(world.notifications).toEqual([
       { level: "info", message: "FQCOSM.waitingRoom.noSessionMusic" },
     ]);
+  });
+});
+
+describe("l'ambiance de la salle d'attente", () => {
+  const watchTick = () => vi.advanceTimersByTimeAsync(31000);
+
+  /** Choisit la playlist d'attente, comme le MJ le ferait dans les réglages. */
+  const choose = (id) => game.settings.set(MODULE_ID, SETTINGS.waitingRoomPlaylist, id);
+
+  it("se choisit parmi les playlists du monde, aucune par défaut", () => {
+    const world = start({ playlists: [{ id: "attente", name: "Avant la séance" }] });
+
+    const setting = world.settingOf(SETTINGS.waitingRoomPlaylist);
+    expect(setting.default).toBe("");
+    expect(setting.config).toBe(true);
+    expect(setting.scope).toBe("world");
+    expect(setting.choices).toEqual({
+      "": "FQCOSM.settings.waitingRoomPlaylist.none",
+      attente: "Avant la séance",
+    });
+  });
+
+  it("reprend la main quand la séance repart vers le futur", async () => {
+    const world = start({
+      playlists: [{ id: "attente", name: "Avant" }, { id: "taverne", playing: true }],
+    });
+    await choose("attente");
+    WaitingRoom.armSessionStart();
+
+    game.world.nextSession = inMinutes(90).toISOString();
+    await watchTick();
+
+    expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: "attente" }]);
+  });
+
+  it("ne relance pas l'ambiance qui tourne déjà", async () => {
+    const world = start({
+      playlists: [
+        { id: "attente", name: "Avant", playing: true },
+        { id: "taverne", playing: true },
+      ],
+    });
+    await choose("attente");
+    WaitingRoom.armSessionStart();
+
+    game.world.nextSession = inMinutes(90).toISOString();
+    await watchTick();
+
+    expect(world.played).toEqual([{ stopped: "taverne" }]);
+  });
+
+  it("ne touche à rien tant qu'aucune playlist n'est choisie", async () => {
+    const world = start({ playlists: [{ id: "taverne", playing: true }] });
+    WaitingRoom.armSessionStart();
+
+    game.world.nextSession = inMinutes(90).toISOString();
+    await watchTick();
+
+    expect(world.played).toEqual([]);
+  });
+
+  it("ne revient pas à l'attente pour une séance déplacée dans le passé", async () => {
+    const world = start({
+      playlists: [{ id: "attente", name: "Avant" }, { id: "taverne", playing: true }],
+    });
+    await choose("attente");
+    WaitingRoom.armSessionStart();
+
+    game.world.nextSession = new Date(Date.now() - 60000).toISOString();
+    await watchTick();
+
+    expect(world.played).toEqual([]);
+  });
+
+  it("veille même quand la musique de séance est éteinte", async () => {
+    // Les deux réglages sont indépendants : couper la musique de scène ne doit
+    // pas emporter le retour à l'ambiance d'attente.
+    const world = start({
+      playlists: [{ id: "attente", name: "Avant" }, { id: "taverne", playing: true }],
+    });
+    await choose("attente");
+    await game.settings.set(MODULE_ID, SETTINGS.sessionMusic, false);
+
+    game.world.nextSession = inMinutes(90).toISOString();
+    await watchTick();
+
+    expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: "attente" }]);
   });
 });

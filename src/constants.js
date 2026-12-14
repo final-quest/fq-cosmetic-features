@@ -24,5 +24,6 @@ export const SETTINGS = {
   waitingRoomAccess: "waitingRoomAccess",
   sessionMusic: "sessionMusic",
   notesPacks: "notesPacks",
+  waitingRoomPlaylist: "waitingRoomPlaylist",
   doorOpenedFor: "doorOpenedFor"
 };
