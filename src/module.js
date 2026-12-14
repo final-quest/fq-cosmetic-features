@@ -2,7 +2,7 @@ import {MODULE_ID} from "./constants.js";
 import {WaitingRoom} from "./waiting-room.js";
 
 Hooks.once("init", () => {
-    WaitingRoom.registerSettings();
+  WaitingRoom.registerSettings();
 });
 
 /**
@@ -11,10 +11,10 @@ Hooks.once("init", () => {
  * ouvre la porte à tout le monde avant l'heure.
  */
 Hooks.once("setup", () => {
-    const module = game.modules.get(MODULE_ID);
-    if (module) module.api = {waitingRoom: WaitingRoom};
+  const module = game.modules.get(MODULE_ID);
+  if (module) module.api = {waitingRoom: WaitingRoom};
 });
 
 Hooks.once("ready", () => {
-    WaitingRoom.autoShow();
+  WaitingRoom.autoShow();
 });
