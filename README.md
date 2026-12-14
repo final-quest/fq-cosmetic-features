@@ -26,11 +26,16 @@ fiche**, qui ouvre la fiche du personnage assigné, et **Notes**, qui déplie la
 liste de tout ce que ce joueur peut lire. Chacun n'apparaît que s'il mène
 quelque part.
 
-Les notes réunissent les entrées de journal **du monde et des compendiums**,
-chaque compendium sous son titre. C'est la différence avec le répertoire de
-Foundry, qui ne montre que le monde : l'essentiel des notes d'une campagne vit
-dans des compendiums. Les fiches ouvertes depuis le voile s'affichent par-dessus
-lui et restent utilisables jusqu'au début de la séance.
+Les notes montrent d'emblée les entrées de journal **du monde** que ce joueur
+peut lire. Les compendiums s'y ajoutent **au choix du MJ** : les réglages du
+module portent une case par compendium de journaux, toutes décochées au départ.
+C'est la différence avec le répertoire de Foundry, qui ne montre jamais que le
+monde, alors que l'essentiel des notes d'une campagne vit en compendium.
+
+Cocher un compendium n'ouvre rien de force : ses propres permissions décident
+ensuite de ce que chaque joueur y voit, et un compendium fermé aux joueurs le
+reste. Les fiches ouvertes depuis le voile s'affichent par-dessus lui et restent
+utilisables jusqu'au début de la séance.
 
 Réglage : **Consulter sa fiche et ses journaux pendant l'attente**, actif par
 défaut.
@@ -77,7 +82,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 75 vérifications
+npm test        # Vitest — 79 vérifications
 npm run lint    # ESLint
 ```
 

@@ -88,6 +88,8 @@ describe("la table", () => {
 
   it("suit les arrivées", () => {
     const world = installFoundry({ nextSession: inMinutes(45) });
+    // Le monde est neuf : ses réglages aussi, comme à chaque `init` de Foundry.
+    WaitingRoom.registerSettings();
     WaitingRoom.close({ animate: false });
     WaitingRoom.show();
     expect(textOf(".fq-wr-table-count")).toBe("2 / 4");

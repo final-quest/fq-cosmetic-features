@@ -139,6 +139,7 @@ export function installFoundry({
       };
     }),
     packs: packs.map((pack, p) => ({
+      collection: pack.collection ?? `test.pack${p}`,
       documentName: pack.documentName ?? "JournalEntry",
       title: pack.title,
       visible: pack.visible !== false,
@@ -165,7 +166,11 @@ export function installFoundry({
         values.set(`${scope}.${key}`, config.default);
       },
       get(scope, key) {
-        return values.get(`${scope}.${key}`);
+        const id = `${scope}.${key}`;
+        // Foundry lève sur un réglage qui n'a pas été enregistré. Le harnais en
+        // fait autant, sinon le code ne serait jamais éprouvé contre ce cas.
+        if (!registered.has(id)) throw new Error(`${id} is not a registered game setting`);
+        return values.get(id);
       },
       async set(scope, key, value) {
         values.set(`${scope}.${key}`, value);

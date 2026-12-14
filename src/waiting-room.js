@@ -1,4 +1,4 @@
-import {MODULE_ID, SETTINGS} from "./constants.js";
+import {MODULE_ID, NOTES_PACK_PREFIX, SETTINGS} from "./constants.js";
 
 /** Avatar de repli, quand l'utilisateur n'en a pas. */
 const DEFAULT_AVATAR = "icons/svg/mystery-man.svg";
@@ -260,7 +260,37 @@ export class WaitingRoom {
    * @returns {void}
    */
   static refreshActions() {
+    // Le panneau se replie : ce qu'il montre dépend des réglages qui viennent
+    // de changer, et il se rouvrira à jour.
+    this.#notesOpen = false;
+    const panel = this.#element?.querySelector(".fq-wr-notes");
+    if (panel) {
+      panel.hidden = true;
+      panel.replaceChildren();
+    }
+
     this.#paintActions();
+  }
+
+  /**
+   * Pose une case à cocher par compendium de journaux : le MJ choisit lesquels
+   * rejoignent les notes, les entrées du monde étant toujours là. À appeler au
+   * hook `setup` — `game.packs` n'existe pas encore à l'`init`.
+   *
+   * @returns {void}
+   */
+  static registerPackSettings() {
+    for (const pack of this.#allJournalPacks()) {
+      game.settings.register(MODULE_ID, NOTES_PACK_PREFIX + pack.collection, {
+        name: game.i18n.format("FQCOSM.settings.notesPack.name", {pack: pack.title}),
+        hint: game.i18n.localize("FQCOSM.settings.notesPack.hint"),
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: false,
+        onChange: () => WaitingRoom.refreshActions()
+      });
+    }
   }
 
   /**
@@ -543,8 +573,38 @@ export class WaitingRoom {
    * @returns {Array<object>}
    */
   static #journalPacks() {
-    return [...(game.packs ?? [])]
-      .filter(pack => (pack.documentName === "JournalEntry") && pack.visible);
+    // Deux conditions, et la seconde n'est pas de confort : même si le MJ coche
+    // un compendium par mégarde, les permissions de celui-ci décident de ce que
+    // ce joueur-ci peut en voir.
+    return this.#allJournalPacks()
+      .filter(pack => pack.visible && this.#isPackChosen(pack));
+  }
+
+  /**
+   * Tous les compendiums de journaux, choisis ou non : ce sont eux qui ont une
+   * case dans les réglages.
+   *
+   * @returns {Array<object>}
+   */
+  static #allJournalPacks() {
+    return [...(game.packs ?? [])].filter(pack => pack.documentName === "JournalEntry");
+  }
+
+  /**
+   * Le MJ a-t-il retenu ce compendium ?
+   *
+   * @param {object} pack - Le compendium à examiner.
+   *
+   * @returns {boolean}
+   */
+  static #isPackChosen(pack) {
+    try {
+      return game.settings.get(MODULE_ID, NOTES_PACK_PREFIX + pack.collection) === true;
+    } catch {
+      // Un compendium apparu depuis le `setup` n'a pas encore de case : il
+      // attend un rechargement pour pouvoir être choisi.
+      return false;
+    }
   }
 
   /**

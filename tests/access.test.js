@@ -1,12 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { SETTINGS } from "../src/constants.js";
+import { MODULE_ID, NOTES_PACK_PREFIX, SETTINGS } from "../src/constants.js";
 import { WaitingRoom } from "../src/waiting-room.js";
 import { inMinutes, installFoundry, teardownFoundry } from "./fixtures/foundry.js";
 
-/** Installe un monde, enregistre les réglages et pose le voile. */
-function veilWith(options) {
+/** Installe un monde, enregistre les réglages, coche ce qui doit l'être, pose le voile. */
+async function veilWith(options = {}) {
   const world = installFoundry({ nextSession: inMinutes(45), ...options });
   WaitingRoom.registerSettings();
+  WaitingRoom.registerPackSettings();
+
+  for (const pack of options.packs ?? []) {
+    if (pack.chosen) {
+      await game.settings.set(MODULE_ID, NOTES_PACK_PREFIX + pack.collection, true);
+    }
+  }
+
   WaitingRoom.show();
   return world;
 }
@@ -34,8 +42,8 @@ afterEach(() => {
 });
 
 describe("réglage de la barre d'accès", () => {
-  it("est proposé et actif par défaut", () => {
-    const world = veilWith({});
+  it("est proposé et actif par défaut", async () => {
+    const world = await veilWith();
     const setting = world.settingOf(SETTINGS.waitingRoomAccess);
     expect(setting.default).toBe(true);
     expect(setting.config).toBe(true);
@@ -43,87 +51,120 @@ describe("réglage de la barre d'accès", () => {
   });
 
   it("éteint, ne laisse aucun bouton", async () => {
-    veilWith({ character: "Pakhur", journals: [true] });
+    await veilWith({ character: "Pakhur", journals: [true] });
     expect(buttons()).toHaveLength(2);
 
-    await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoomAccess, false);
+    await game.settings.set(MODULE_ID, SETTINGS.waitingRoomAccess, false);
     expect(buttons()).toEqual([]);
   });
 
   it("rallumé en pleine attente, remet les boutons", async () => {
-    veilWith({ character: "Pakhur", journals: [true] });
-    await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoomAccess, false);
-    await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoomAccess, true);
+    await veilWith({ character: "Pakhur", journals: [true] });
+    await game.settings.set(MODULE_ID, SETTINGS.waitingRoomAccess, false);
+    await game.settings.set(MODULE_ID, SETTINGS.waitingRoomAccess, true);
     expect(buttons()).toHaveLength(2);
   });
 });
 
 describe("la fiche de personnage", () => {
-  it("s'ouvre depuis le voile", () => {
-    const world = veilWith({ character: "Pakhur" });
+  it("s'ouvre depuis le voile", async () => {
+    const world = await veilWith({ character: "Pakhur" });
     expect(buttons()).toEqual(["FQCOSM.waitingRoom.openSheet"]);
 
     document.querySelector(".fq-wr-action").click();
     expect(world.opened).toEqual([{ sheet: "Pakhur", options: { force: true } }]);
   });
 
-  it("n'est pas proposée à qui n'a pas de personnage assigné", () => {
-    veilWith({ character: null });
+  it("n'est pas proposée à qui n'a pas de personnage assigné", async () => {
+    await veilWith({ character: null });
     expect(buttons()).toEqual([]);
   });
 });
 
+describe("le choix des compendiums par le MJ", () => {
+  it("pose une case par compendium de journaux, décochée", () => {
+    const world = installFoundry({ packs: [{ title: "Le monde de Eizh", collection: "eizh.monde" }] });
+    WaitingRoom.registerPackSettings();
+
+    const setting = world.settingOf(NOTES_PACK_PREFIX + "eizh.monde");
+    expect(setting.default).toBe(false);
+    expect(setting.config).toBe(true);
+    expect(setting.scope).toBe("world");
+    expect(setting.name).toContain("Le monde de Eizh");
+  });
+
+  it("n'en pose pas pour un compendium d'un autre type", () => {
+    const world = installFoundry({
+      packs: [{ title: "Objets", collection: "eizh.objets", documentName: "Item" }],
+    });
+    WaitingRoom.registerPackSettings();
+    expect(world.settingOf(NOTES_PACK_PREFIX + "eizh.objets")).toBeUndefined();
+  });
+
+  it("en pose une pour un compendium fermé aux joueurs : le MJ choisit parmi tous les siens", () => {
+    const world = installFoundry({
+      packs: [{ title: "Doc GM", collection: "eizh.docgm", visible: false }],
+    });
+    WaitingRoom.registerPackSettings();
+    expect(world.settingOf(NOTES_PACK_PREFIX + "eizh.docgm")).toBeDefined();
+  });
+});
+
 describe("le bouton Notes", () => {
-  it("apparaît pour une entrée du monde visible", () => {
-    veilWith({ journals: [true] });
+  it("apparaît pour une entrée du monde visible", async () => {
+    await veilWith({ journals: [true] });
     expect(buttons()).toEqual(["FQCOSM.waitingRoom.openNotes"]);
   });
 
-  it("apparaît pour un compendium, même sans entrée dans le monde", () => {
-    veilWith({ journals: [], packs: [{ title: "Le monde de Eizh", entries: ["Ras Shamra"] }] });
+  it("n'apparaît pas pour un compendium que le MJ n'a pas retenu", async () => {
+    await veilWith({ packs: [{ title: "Le monde de Eizh", collection: "eizh.monde" }] });
+    expect(buttons()).toEqual([]);
+  });
+
+  it("apparaît pour un compendium retenu, même sans entrée dans le monde", async () => {
+    await veilWith({
+      packs: [{ title: "Le monde de Eizh", collection: "eizh.monde", chosen: true }],
+    });
     expect(buttons()).toEqual(["FQCOSM.waitingRoom.openNotes"]);
   });
 
-  it("n'apparaît pas quand rien n'est lisible", () => {
-    veilWith({ journals: [false], packs: [] });
+  it("n'apparaît pas quand rien n'est lisible", async () => {
+    await veilWith({ journals: [false], packs: [] });
     expect(buttons()).toEqual([]);
   });
 
-  it("ignore les compendiums fermés à ce joueur", () => {
-    veilWith({ journals: [], packs: [{ title: "Doc GM", visible: false, entries: ["Secrets"] }] });
-    expect(buttons()).toEqual([]);
-  });
-
-  it("ignore les compendiums d'un autre type", () => {
-    veilWith({ journals: [], packs: [{ title: "Objets", documentName: "Item", entries: ["Épée"] }] });
+  it("tient les permissions pour un compendium retenu mais fermé à ce joueur", async () => {
+    await veilWith({
+      packs: [{ title: "Doc GM", collection: "eizh.docgm", visible: false, chosen: true }],
+    });
     expect(buttons()).toEqual([]);
   });
 });
 
 describe("le panneau des notes", () => {
-  it("reste replié tant qu'on ne l'ouvre pas", () => {
-    veilWith({ journals: [true] });
+  it("reste replié tant qu'on ne l'ouvre pas", async () => {
+    await veilWith({ journals: [true] });
     expect(panel().hidden).toBe(true);
   });
 
-  it("réunit le monde et les compendiums, chacun sous son titre", async () => {
-    veilWith({
+  it("réunit le monde et les compendiums retenus, chacun sous son titre", async () => {
+    await veilWith({
       journals: [{ name: "Carnet d'Eizh", visible: true }, { name: "Notes MJ", visible: false }],
       packs: [
-        { title: "Le monde de Eizh", entries: ["Ras Shamra", "Île Oko"] },
-        { title: "Doc GM", visible: false, entries: ["Secrets"] },
+        { title: "Le monde de Eizh", collection: "eizh.monde", chosen: true, entries: ["Ras Shamra", "Île Oko"] },
+        { title: "Bestiaire", collection: "eizh.bestiaire", entries: ["Môt"] },
       ],
     });
 
     await openNotes();
     expect(panel().hidden).toBe(false);
+    // Le bestiaire n'a pas été retenu, et l'entrée invisible reste dehors.
     expect(groupTitles()).toEqual(["FQCOSM.waitingRoom.notesWorld", "Le monde de Eizh"]);
-    // Les entrées non visibles et les compendiums fermés restent dehors.
     expect(noteNames()).toEqual(["Carnet d'Eizh", "Île Oko", "Ras Shamra"]);
   });
 
   it("se replie au second clic", async () => {
-    veilWith({ journals: [true] });
+    await veilWith({ journals: [true] });
     const button = await openNotes();
     expect(panel().hidden).toBe(false);
 
@@ -131,8 +172,23 @@ describe("le panneau des notes", () => {
     expect(panel().hidden).toBe(true);
   });
 
+  it("se replie quand le MJ change son choix, pour se rouvrir à jour", async () => {
+    await veilWith({
+      journals: [true],
+      packs: [{ title: "Le monde de Eizh", collection: "eizh.monde", entries: ["Ras Shamra"] }],
+    });
+    await openNotes();
+    expect(groupTitles()).toEqual(["FQCOSM.waitingRoom.notesWorld"]);
+
+    await game.settings.set(MODULE_ID, NOTES_PACK_PREFIX + "eizh.monde", true);
+    expect(panel().hidden).toBe(true);
+
+    await openNotes();
+    expect(groupTitles()).toEqual(["FQCOSM.waitingRoom.notesWorld", "Le monde de Eizh"]);
+  });
+
   it("ouvre la fiche d'une entrée du monde", async () => {
-    const world = veilWith({ journals: [{ name: "Carnet d'Eizh", visible: true }] });
+    const world = await veilWith({ journals: [{ name: "Carnet d'Eizh", visible: true }] });
     await openNotes();
 
     document.querySelector(".fq-wr-note").click();
@@ -140,7 +196,9 @@ describe("le panneau des notes", () => {
   });
 
   it("charge puis ouvre une entrée de compendium", async () => {
-    const world = veilWith({ packs: [{ title: "Le monde de Eizh", entries: ["Ras Shamra"] }] });
+    const world = await veilWith({
+      packs: [{ title: "Le monde de Eizh", collection: "eizh.monde", chosen: true, entries: ["Ras Shamra"] }],
+    });
     await openNotes();
 
     document.querySelector(".fq-wr-note").click();
@@ -152,8 +210,8 @@ describe("le panneau des notes", () => {
 });
 
 describe("le clavier pendant la consultation", () => {
-  it("laisse vivre ce qui part d'une fenêtre ouverte", () => {
-    veilWith({ character: "Pakhur", journals: [true] });
+  it("laisse vivre ce qui part d'une fenêtre ouverte", async () => {
+    await veilWith({ character: "Pakhur", journals: [true] });
 
     const seen = [];
     document.addEventListener("keydown", () => seen.push("foundry"));

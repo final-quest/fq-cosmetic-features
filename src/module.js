@@ -11,6 +11,10 @@ Hooks.once("init", () => {
  * ouvre la porte à tout le monde avant l'heure.
  */
 Hooks.once("setup", () => {
+  // Les compendiums n'existent qu'à partir d'ici : leurs cases à cocher ne
+  // peuvent pas être posées à l'`init`.
+  WaitingRoom.registerPackSettings();
+
   const module = game.modules.get(MODULE_ID);
   if (module) module.api = {waitingRoom: WaitingRoom};
 });
