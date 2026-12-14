@@ -45,3 +45,7 @@ game.modules.get("fq-cosmetic-features").api.waitingRoom.close();
 
 Foundry VTT v14. Aucune dépendance : le module ne suppose ni système de jeu ni
 autre module.
+
+## Licence
+
+MIT — voir [LICENSE](LICENSE).
