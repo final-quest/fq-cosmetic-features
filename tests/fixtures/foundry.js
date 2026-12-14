@@ -100,7 +100,25 @@ export function installFoundry({
     journal: { renderPopout: () => opened.push({ journal: true }) },
   };
 
-  globalThis.foundry = { utils: { getRoute: (path) => `/${path}` } };
+  globalThis.foundry = {
+    utils: { getRoute: (path) => `/${path}` },
+    // Les réglages à choix multiples s'appuient sur les DataField de Foundry.
+    data: {
+      fields: {
+        SetField: class SetField {
+          constructor(element, options = {}) {
+            this.element = element;
+            Object.assign(this, options);
+          }
+        },
+        StringField: class StringField {
+          constructor(options = {}) {
+            Object.assign(this, options);
+          }
+        },
+      },
+    },
+  };
 
   const registered = new Map();
   const values = new Map();
@@ -129,12 +147,21 @@ export function installFoundry({
     },
     users,
     journal: journals.map((entry, index) => {
-      const visible = typeof entry === "boolean" ? entry : entry.visible !== false;
-      const name = typeof entry === "boolean" ? `Note ${index + 1}` : entry.name;
+      const plain = typeof entry === "boolean";
+      const visible = plain ? entry : entry.visible !== false;
+      const name = plain ? `Note ${index + 1}` : entry.name;
+      // Une entrée porte une page lisible par défaut ; `pages: 0` reproduit
+      // celles que des modules posent dans le monde pour y ranger des données.
+      const pageCount = plain ? 1 : (entry.pages ?? 1);
+      const pagesVisible = plain ? true : entry.pagesVisible !== false;
       return {
         id: `j${index}`,
         name,
         visible,
+        pages: Array.from({ length: pageCount }, (_, page) => ({
+          id: `j${index}p${page}`,
+          visible: pagesVisible,
+        })),
         sheet: { render: (options) => opened.push({ journal: name, options }) },
       };
     }),

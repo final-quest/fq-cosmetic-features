@@ -1,19 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { MODULE_ID, NOTES_PACK_PREFIX, SETTINGS } from "../src/constants.js";
+import { MODULE_ID, SETTINGS } from "../src/constants.js";
 import { WaitingRoom } from "../src/waiting-room.js";
 import { inMinutes, installFoundry, teardownFoundry } from "./fixtures/foundry.js";
 
-/** Installe un monde, enregistre les réglages, coche ce qui doit l'être, pose le voile. */
+/** Installe un monde, enregistre les réglages, retient les compendiums voulus, pose le voile. */
 async function veilWith(options = {}) {
   const world = installFoundry({ nextSession: inMinutes(45), ...options });
   WaitingRoom.registerSettings();
   WaitingRoom.registerPackSettings();
 
-  for (const pack of options.packs ?? []) {
-    if (pack.chosen) {
-      await game.settings.set(MODULE_ID, NOTES_PACK_PREFIX + pack.collection, true);
-    }
-  }
+  const chosen = (options.packs ?? []).filter((p) => p.chosen).map((p) => p.collection);
+  if (chosen.length) await game.settings.set(MODULE_ID, SETTINGS.notesPacks, chosen);
 
   WaitingRoom.show();
   return world;
@@ -81,32 +78,27 @@ describe("la fiche de personnage", () => {
   });
 });
 
-describe("le choix des compendiums par le MJ", () => {
-  it("pose une case par compendium de journaux, décochée", () => {
-    const world = installFoundry({ packs: [{ title: "Le monde de Eizh", collection: "eizh.monde" }] });
+describe("la liste des compendiums", () => {
+  it("est un choix multiple, vide au départ, offrant les compendiums de journaux", () => {
+    const world = installFoundry({
+      packs: [
+        { title: "Le monde de Eizh", collection: "eizh.monde" },
+        { title: "Doc GM", collection: "eizh.docgm", visible: false },
+        { title: "Objets", collection: "eizh.objets", documentName: "Item" },
+      ],
+    });
     WaitingRoom.registerPackSettings();
 
-    const setting = world.settingOf(NOTES_PACK_PREFIX + "eizh.monde");
-    expect(setting.default).toBe(false);
+    const setting = world.settingOf(SETTINGS.notesPacks);
+    expect(setting.default).toEqual([]);
     expect(setting.config).toBe(true);
     expect(setting.scope).toBe("world");
-    expect(setting.name).toContain("Le monde de Eizh");
-  });
-
-  it("n'en pose pas pour un compendium d'un autre type", () => {
-    const world = installFoundry({
-      packs: [{ title: "Objets", collection: "eizh.objets", documentName: "Item" }],
+    // Le MJ choisit parmi tous ses compendiums de journaux, y compris ceux
+    // qu'il garde fermés aux joueurs ; les autres documents n'y sont pas.
+    expect(setting.type.element.choices).toEqual({
+      "eizh.monde": "Le monde de Eizh",
+      "eizh.docgm": "Doc GM",
     });
-    WaitingRoom.registerPackSettings();
-    expect(world.settingOf(NOTES_PACK_PREFIX + "eizh.objets")).toBeUndefined();
-  });
-
-  it("en pose une pour un compendium fermé aux joueurs : le MJ choisit parmi tous les siens", () => {
-    const world = installFoundry({
-      packs: [{ title: "Doc GM", collection: "eizh.docgm", visible: false }],
-    });
-    WaitingRoom.registerPackSettings();
-    expect(world.settingOf(NOTES_PACK_PREFIX + "eizh.docgm")).toBeDefined();
   });
 });
 
@@ -141,6 +133,32 @@ describe("le bouton Notes", () => {
   });
 });
 
+describe("les entrées techniques du monde", () => {
+  it("ne compte pas une entrée sans page, telle qu'un module en pose", async () => {
+    // Sequencer crée « sequencerDatabase » dans le monde, ouverte à tous, pour
+    // y ranger sa base d'effets : rien à lire, donc rien à montrer.
+    await veilWith({ journals: [{ name: "sequencerDatabase", visible: true, pages: 0 }] });
+    expect(buttons()).toEqual([]);
+  });
+
+  it("ne compte pas une entrée dont les pages sont fermées à ce joueur", async () => {
+    await veilWith({ journals: [{ name: "Secrets", visible: true, pagesVisible: false }] });
+    expect(buttons()).toEqual([]);
+  });
+
+  it("laisse passer les entrées qui ont bien une page à lire", async () => {
+    await veilWith({
+      journals: [
+        { name: "sequencerDatabase", visible: true, pages: 0 },
+        { name: "Carnet d'Eizh", visible: true },
+      ],
+    });
+
+    await openNotes();
+    expect(noteNames()).toEqual(["Carnet d'Eizh"]);
+  });
+});
+
 describe("le panneau des notes", () => {
   it("reste replié tant qu'on ne l'ouvre pas", async () => {
     await veilWith({ journals: [true] });
@@ -172,7 +190,7 @@ describe("le panneau des notes", () => {
     expect(panel().hidden).toBe(true);
   });
 
-  it("se replie quand le MJ change son choix, pour se rouvrir à jour", async () => {
+  it("se replie quand le MJ change sa liste, pour se rouvrir à jour", async () => {
     await veilWith({
       journals: [true],
       packs: [{ title: "Le monde de Eizh", collection: "eizh.monde", entries: ["Ras Shamra"] }],
@@ -180,7 +198,7 @@ describe("le panneau des notes", () => {
     await openNotes();
     expect(groupTitles()).toEqual(["FQCOSM.waitingRoom.notesWorld"]);
 
-    await game.settings.set(MODULE_ID, NOTES_PACK_PREFIX + "eizh.monde", true);
+    await game.settings.set(MODULE_ID, SETTINGS.notesPacks, ["eizh.monde"]);
     expect(panel().hidden).toBe(true);
 
     await openNotes();

@@ -1,4 +1,4 @@
-import {MODULE_ID, NOTES_PACK_PREFIX, SETTINGS} from "./constants.js";
+import {MODULE_ID, SETTINGS} from "./constants.js";
 
 /** Avatar de repli, quand l'utilisateur n'en a pas. */
 const DEFAULT_AVATAR = "icons/svg/mystery-man.svg";
@@ -273,24 +273,28 @@ export class WaitingRoom {
   }
 
   /**
-   * Pose une case à cocher par compendium de journaux : le MJ choisit lesquels
-   * rejoignent les notes, les entrées du monde étant toujours là. À appeler au
-   * hook `setup` — `game.packs` n'existe pas encore à l'`init`.
+   * Pose la liste des compendiums que le MJ peut verser aux notes : un seul
+   * réglage, dont les choix sont les compendiums de journaux du monde. À
+   * appeler au hook `setup` — `game.packs` n'existe pas encore à l'`init`.
    *
    * @returns {void}
    */
   static registerPackSettings() {
-    for (const pack of this.#allJournalPacks()) {
-      game.settings.register(MODULE_ID, NOTES_PACK_PREFIX + pack.collection, {
-        name: game.i18n.format("FQCOSM.settings.notesPack.name", {pack: pack.title}),
-        hint: game.i18n.localize("FQCOSM.settings.notesPack.hint"),
-        scope: "world",
-        config: true,
-        type: Boolean,
-        default: false,
-        onChange: () => WaitingRoom.refreshActions()
-      });
-    }
+    const fields = foundry.data.fields;
+    const choices = {};
+    for (const pack of this.#allJournalPacks()) choices[pack.collection] = pack.title;
+
+    game.settings.register(MODULE_ID, SETTINGS.notesPacks, {
+      name: "FQCOSM.settings.notesPacks.name",
+      hint: "FQCOSM.settings.notesPacks.hint",
+      scope: "world",
+      config: true,
+      // Un SetField dont l'élément porte des choix : Foundry en fait une liste
+      // à choix multiples dans la fenêtre des réglages.
+      type: new fields.SetField(new fields.StringField({choices}), {initial: []}),
+      default: [],
+      onChange: () => WaitingRoom.refreshActions()
+    });
   }
 
   /**
@@ -563,8 +567,33 @@ export class WaitingRoom {
    * @returns {boolean}
    */
   static #hasNotes() {
-    if (game.journal?.some(entry => entry.visible)) return true;
+    if (this.#worldEntries().length) return true;
     return this.#journalPacks().length > 0;
+  }
+
+  /**
+   * Les entrées du monde que ce joueur peut lire.
+   *
+   * @returns {Array<object>}
+   */
+  static #worldEntries() {
+    return [...(game.journal ?? [])]
+      .filter(entry => entry.visible && this.#isReadable(entry));
+  }
+
+  /**
+   * L'entrée a-t-elle une page que ce joueur peut lire ? Des modules rangent
+   * leurs données dans une entrée du monde — Sequencer y met sa base d'effets,
+   * ouverte à tous — puis la retirent du répertoire de Foundry par un hook de
+   * rendu, que ce panneau ne traverse pas. Une entrée sans page lisible n'a de
+   * toute façon rien à offrir.
+   *
+   * @param {object} entry - L'entrée de journal à examiner.
+   *
+   * @returns {boolean}
+   */
+  static #isReadable(entry) {
+    return [...(entry.pages ?? [])].some(page => page.visible);
   }
 
   /**
@@ -573,11 +602,12 @@ export class WaitingRoom {
    * @returns {Array<object>}
    */
   static #journalPacks() {
-    // Deux conditions, et la seconde n'est pas de confort : même si le MJ coche
-    // un compendium par mégarde, les permissions de celui-ci décident de ce que
-    // ce joueur-ci peut en voir.
+    // Deux conditions, et la seconde n'est pas de confort : même si le MJ
+    // retient un compendium par mégarde, les permissions de celui-ci décident
+    // de ce que ce joueur-ci peut en voir.
+    const chosen = this.#chosenPacks();
     return this.#allJournalPacks()
-      .filter(pack => pack.visible && this.#isPackChosen(pack));
+      .filter(pack => pack.visible && chosen.has(pack.collection));
   }
 
   /**
@@ -591,19 +621,16 @@ export class WaitingRoom {
   }
 
   /**
-   * Le MJ a-t-il retenu ce compendium ?
+   * Les compendiums que le MJ a retenus, par identifiant.
    *
-   * @param {object} pack - Le compendium à examiner.
-   *
-   * @returns {boolean}
+   * @returns {Set<string>}
    */
-  static #isPackChosen(pack) {
+  static #chosenPacks() {
     try {
-      return game.settings.get(MODULE_ID, NOTES_PACK_PREFIX + pack.collection) === true;
+      return new Set(game.settings.get(MODULE_ID, SETTINGS.notesPacks) ?? []);
     } catch {
-      // Un compendium apparu depuis le `setup` n'a pas encore de case : il
-      // attend un rechargement pour pouvoir être choisi.
-      return false;
+      // Le réglage n'est posé qu'au `setup` : avant lui, rien n'est retenu.
+      return new Set();
     }
   }
 
@@ -634,7 +661,7 @@ export class WaitingRoom {
   static async #paintNotes(panel) {
     const groups = [];
 
-    const worldEntries = [...(game.journal ?? [])].filter(entry => entry.visible);
+    const worldEntries = this.#worldEntries();
     if (worldEntries.length) {
       groups.push({
         title: game.i18n.localize("FQCOSM.waitingRoom.notesWorld"),

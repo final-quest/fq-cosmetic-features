@@ -27,14 +27,22 @@ liste de tout ce que ce joueur peut lire. Chacun n'apparaît que s'il mène
 quelque part.
 
 Les notes montrent d'emblée les entrées de journal **du monde** que ce joueur
-peut lire. Les compendiums s'y ajoutent **au choix du MJ** : les réglages du
-module portent une case par compendium de journaux, toutes décochées au départ.
-C'est la différence avec le répertoire de Foundry, qui ne montre jamais que le
-monde, alors que l'essentiel des notes d'une campagne vit en compendium.
+peut lire. Les compendiums s'y ajoutent **au choix du MJ** : le réglage
+*Compendiums de journaux dans les notes* est une liste à choix multiples, vide
+au départ, qui propose tous les compendiums de journaux du monde. C'est la
+différence avec le répertoire de Foundry, qui ne montre jamais que le monde,
+alors que l'essentiel des notes d'une campagne vit en compendium.
 
-Cocher un compendium n'ouvre rien de force : ses propres permissions décident
+Retenir un compendium n'ouvre rien de force : ses propres permissions décident
 ensuite de ce que chaque joueur y voit, et un compendium fermé aux joueurs le
-reste. Les fiches ouvertes depuis le voile s'affichent par-dessus lui et restent
+reste.
+
+Les entrées du monde **sans page lisible** sont écartées. Des modules en posent
+une pour y ranger leurs données — Sequencer y garde sa base d'effets sous le
+nom `sequencerDatabase`, ouverte à tous — et la cachent du répertoire de
+Foundry par un hook de rendu, que ce panneau ne traverse pas.
+
+Les fiches ouvertes depuis le voile s'affichent par-dessus lui et restent
 utilisables jusqu'au début de la séance.
 
 Réglage : **Consulter sa fiche et ses journaux pendant l'attente**, actif par
@@ -82,7 +90,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 79 vérifications
+npm test        # Vitest — 80 vérifications
 npm run lint    # ESLint
 ```
 
