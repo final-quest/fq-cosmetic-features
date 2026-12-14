@@ -26,8 +26,10 @@
     }
   ],
   "socket": false,
-  "url": "",
+  "url": "https://github.com/final-quest/fq-cosmetic-features",
+  "readme": "https://github.com/final-quest/fq-cosmetic-features#readme",
   "license": "MIT",
+  "bugs": "https://github.com/final-quest/fq-cosmetic-features/issues",
   "manifest": "",
   "download": "",
   "compatibility": {
