@@ -102,9 +102,17 @@ export function installFoundry({
     off(_name, id) {
       hooks.delete(id);
     },
-    once() {},
+    once(name, fn) {
+      const id = nextHookId++;
+      hooks.set(id, { name, fn, once: true });
+      return id;
+    },
     callAll(name, ...args) {
-      for (const hook of [...hooks.values()]) if (hook.name === name) hook.fn(...args);
+      for (const [id, hook] of [...hooks.entries()]) {
+        if (hook.name !== name) continue;
+        if (hook.once) hooks.delete(id);
+        hook.fn(...args);
+      }
     },
   };
 
@@ -204,14 +212,26 @@ export function installFoundry({
     // `played` tient un journal ordonné : on y lit que l'arrêt précède bien
     // la lecture. La collection est itérable et interrogeable par id, comme
     // celle de Foundry.
-    playlists: makeCollection(playlists.map((playlist) => ({
-      id: playlist.id,
-      name: playlist.name ?? playlist.id,
-      playing: playlist.playing ?? false,
-      sounds: (playlist.sounds ?? []).map((playing) => ({ playing })),
-      playAll: async () => played.push({ playlist: playlist.id }),
-      stopAll: async () => played.push({ stopped: playlist.id }),
-    }))),
+    playlists: makeCollection(playlists.map((playlist) => {
+      // Lire et écrire `playing`, comme Foundry : sans cela une séquence de
+      // bascules mentirait, chaque playlist gardant son état de départ.
+      const document = {
+        id: playlist.id,
+        name: playlist.name ?? playlist.id,
+        playing: playlist.playing ?? false,
+        sounds: (playlist.sounds ?? []).map((playing) => ({ playing })),
+      };
+      document.playAll = async () => {
+        document.playing = true;
+        played.push({ playlist: document.id });
+      };
+      document.stopAll = async () => {
+        document.playing = false;
+        for (const sound of document.sounds) sound.playing = false;
+        played.push({ stopped: document.id });
+      };
+      return document;
+    })),
     world: {
       title,
       background,

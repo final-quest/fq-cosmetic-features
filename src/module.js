@@ -21,5 +21,10 @@ Hooks.once("setup", () => {
 
 Hooks.once("ready", () => {
   WaitingRoom.autoShow();
-  WaitingRoom.armSessionStart();
+  WaitingRoom.checkSession({initial: true});
+
+  // Changer l'heure de la séance n'émet aucun hook : la fermeture de la
+  // fenêtre de configuration est le premier moment sûr pour s'en apercevoir,
+  // le client du MJ ayant alors reçu la réponse du serveur.
+  Hooks.on("closeWorldConfig", () => WaitingRoom.checkSession());
 });

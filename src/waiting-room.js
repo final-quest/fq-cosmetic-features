@@ -41,6 +41,9 @@ export class WaitingRoom {
   /** L'heure pour laquelle le MJ a armé, même sans minuteur. @type {number|null} */
   static #armedFor = null;
 
+  /** La table attend-elle ? `null` tant que le MJ ne l'a pas constaté. @type {boolean|null} */
+  static #waitingState = null;
+
   /** Tous les combien le MJ relit l'heure de la séance. @type {number} */
   static #WATCH_INTERVAL = 30000;
 
@@ -291,10 +294,9 @@ export class WaitingRoom {
     // modifierait pas le document et aucun client ne serait rappelé.
     await game.settings.set(MODULE_ID, SETTINGS.doorOpenedFor, game.world?.nextSession ?? "", {diff: false});
 
-    // La séance commence maintenant : le minuteur n'a plus lieu d'être, et la
-    // musique part tout de suite plutôt qu'à l'heure prévue.
-    this.#disarmSessionStart();
-    await this.startSessionMusic();
+    // La séance commence maintenant : l'attente tombe, et avec elle le
+    // minuteur et l'ambiance qui l'accompagnait.
+    await this.checkSession();
 
     ui.notifications.info(game.i18n.localize("FQCOSM.waitingRoom.doorOpened"));
   }
@@ -377,6 +379,8 @@ export class WaitingRoom {
     // l'ambiance d'attente, que la musique de séance soit demandée ou non.
     this.#watchSessionDate();
 
+    // Porte ouverte : la séance a commencé, plus rien à attendre.
+    if (this.#doorIsOpen()) return;
     if (!game.settings.get(MODULE_ID, SETTINGS.sessionMusic)) return;
     if (!next) return;
 
@@ -388,7 +392,7 @@ export class WaitingRoom {
 
     this.#sessionTimer = window.setTimeout(() => {
       this.#sessionTimer = null;
-      this.startSessionMusic();
+      this.checkSession();
     }, delay);
   }
 
@@ -454,12 +458,9 @@ export class WaitingRoom {
       const next = this.nextSession?.getTime() ?? null;
       if (next === this.#armedFor) return;
 
-      // La séance a bougé. Si elle repart vers le futur, la table retourne en
-      // attente : son ambiance reprend la main sur ce qui jouait.
-      const backToWaiting = (next !== null) && (next > Date.now());
-      this.armSessionStart();
-      this.announceSession();
-      if (backToWaiting) this.startWaitingMusic();
+      // La séance a bougé : filet, pour l'heure changée autrement que par la
+      // fenêtre de configuration.
+      this.checkSession();
     }, this.#WATCH_INTERVAL);
   }
 
@@ -501,6 +502,43 @@ export class WaitingRoom {
   static async announceSession() {
     if (!game.user.isGM) return;
     await game.settings.set(MODULE_ID, SETTINGS.announcedSession, game.world?.nextSession ?? "");
+  }
+
+  /**
+   * La table est-elle en attente ? Une séance à venir, et la porte encore
+   * fermée.
+   *
+   * @type {boolean}
+   */
+  static get isWaiting() {
+    const next = this.nextSession;
+    return Boolean(next && (next.getTime() > Date.now()) && !this.#doorIsOpen());
+  }
+
+  /**
+   * Fait le point : réarme, porte l'heure aux joueurs, et change d'ambiance
+   * quand la table passe de l'attente à la séance ou l'inverse. C'est le seul
+   * chemin — connexion, fenêtre de configuration refermée, veille, échéance et
+   * ouverture de porte y mènent tous.
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.initial] - À la connexion : une séance déjà
+   *   commencée garde alors l'ambiance que le MJ lui a donnée.
+   *
+   * @returns {Promise<void>}
+   */
+  static async checkSession({initial = false} = {}) {
+    this.armSessionStart();
+    if (!game.user.isGM) return;
+
+    await this.announceSession();
+
+    const waiting = this.isWaiting;
+    if (this.#waitingState === waiting) return;
+    this.#waitingState = waiting;
+
+    if (waiting) await this.startWaitingMusic();
+    else if (!initial) await this.startSessionMusic();
   }
 
   /**
@@ -546,6 +584,7 @@ export class WaitingRoom {
       this.#sessionWatch = null;
     }
     this.#armedFor = null;
+    this.#waitingState = null;
   }
 
   static #disarmSessionStart() {

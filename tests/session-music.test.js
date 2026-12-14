@@ -336,3 +336,87 @@ describe("l'ambiance de la salle d'attente", () => {
     expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: "attente" }]);
   });
 });
+
+describe("le point sur la séance", () => {
+  /** Choisit la playlist d'attente, comme le MJ le ferait dans les réglages. */
+  const choose = (id) => game.settings.set(MODULE_ID, SETTINGS.waitingRoomPlaylist, id);
+
+  const ambiences = [
+    { id: "attente", name: "Avant la séance" },
+    { id: "taverne", playing: true },
+  ];
+
+  it("lance l'ambiance d'attente à la connexion", async () => {
+    const world = start({ playlists: ambiences });
+    await choose("attente");
+
+    await WaitingRoom.checkSession({ initial: true });
+    expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: "attente" }]);
+  });
+
+  it("ne touche à rien en se connectant pendant la séance", async () => {
+    // Un simple rechargement du MJ en pleine partie ne doit pas relancer la
+    // musique de la scène par-dessus ce qu'il a mis.
+    const world = start({
+      nextSession: new Date(Date.now() - 60000),
+      sceneAudio: "sound",
+      playlists: ambiences,
+    });
+    await choose("attente");
+
+    await WaitingRoom.checkSession({ initial: true });
+    expect(world.played).toEqual([]);
+  });
+
+  it("bascule sur la scène dès la fenêtre de configuration refermée", async () => {
+    const world = start({ sceneAudio: "sound", playlists: ambiences });
+    await choose("attente");
+    await WaitingRoom.checkSession({ initial: true });
+    world.played.length = 0;
+
+    // Le MJ avance l'heure à maintenant, puis referme la fenêtre : pas besoin
+    // d'attendre la veille.
+    game.world.nextSession = new Date(Date.now() - 1000).toISOString();
+    await WaitingRoom.checkSession();
+
+    expect(world.played).toEqual([{ stopped: "attente" }, { sound: true, playing: true }]);
+  });
+
+  it("revient à l'attente quand l'heure est repoussée", async () => {
+    const world = start({
+      nextSession: new Date(Date.now() - 60000),
+      sceneAudio: "sound",
+      playlists: ambiences,
+    });
+    await choose("attente");
+    await WaitingRoom.checkSession({ initial: true });
+    world.played.length = 0;
+
+    game.world.nextSession = inMinutes(90).toISOString();
+    await WaitingRoom.checkSession();
+
+    expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: "attente" }]);
+  });
+
+  it("ne rejoue rien tant que l'état ne change pas", async () => {
+    const world = start({ playlists: ambiences });
+    await choose("attente");
+    await WaitingRoom.checkSession({ initial: true });
+    world.played.length = 0;
+
+    await WaitingRoom.checkSession();
+    await WaitingRoom.checkSession();
+    expect(world.played).toEqual([]);
+  });
+
+  it("tient la porte ouverte pour une fin d'attente", async () => {
+    const world = start({ sceneAudio: "sound", playlists: ambiences });
+    await choose("attente");
+    await WaitingRoom.checkSession({ initial: true });
+    world.played.length = 0;
+
+    // La séance reste à l'heure prévue, mais le MJ ouvre la porte.
+    await WaitingRoom.openDoor();
+    expect(world.played).toEqual([{ stopped: "attente" }, { sound: true, playing: true }]);
+  });
+});

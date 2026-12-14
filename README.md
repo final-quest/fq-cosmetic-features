@@ -126,6 +126,14 @@ la scène prend la main ; l'heure recule, l'attente la reprend.
 Rien ne bouge tant qu'aucune playlist n'est choisie, ni quand la séance est
 déplacée vers une date passée. Ce réglage est indépendant de la musique de
 séance : couper l'une ne désarme pas l'autre.
+Le point est fait à la connexion, à la fermeture de la fenêtre de
+configuration du monde — le premier moment où le client du MJ connaît la
+nouvelle heure — et toutes les trente secondes en filet. À chaque passage de
+l'attente à la séance, ou l'inverse, l'ambiance change en conséquence.
+
+Une exception volontaire : se connecter pendant une séance déjà commencée ne
+relance pas la musique de la scène. Un simple rechargement ne doit pas
+écraser ce que le MJ a mis.
 
 ## Compatibilité
 
@@ -136,7 +144,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 110 vérifications
+npm test        # Vitest — 120 vérifications
 npm run lint    # ESLint
 ```
 
