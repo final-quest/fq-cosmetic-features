@@ -55,6 +55,17 @@ utilisables jusqu'au début de la séance.
 Réglage : **Consulter sa fiche et ses journaux pendant l'attente**, actif par
 défaut.
 
+### Déplacer la séance
+
+Changer l'heure dans la configuration du monde n'envoie rien aux autres
+clients : le serveur répond au seul MJ, dont le navigateur met `game.world` à
+jour dans son coin. Les joueurs déjà connectés en resteraient à l'heure de
+leur chargement.
+
+Le MJ la leur annonce donc par un réglage du monde, dès que sa veille voit
+l'heure bouger. Chez eux, le voile revient avec le bon compte à rebours si la
+séance est repoussée, et se lève si elle est désormais passée.
+
 ### Ouvrir la porte en avance
 
 Tout le monde est là à 20 h 45 pour une séance à 21 h ? Le MJ lève le voile chez
@@ -125,7 +136,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 102 vérifications
+npm test        # Vitest — 110 vérifications
 npm run lint    # ESLint
 ```
 

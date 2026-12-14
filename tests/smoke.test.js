@@ -15,6 +15,7 @@ describe("harnais vitest (smoke)", () => {
       notesPacks: "notesPacks",
       waitingRoomPlaylist: "waitingRoomPlaylist",
       doorOpenedFor: "doorOpenedFor",
+      announcedSession: "announcedSession",
     });
   });
 

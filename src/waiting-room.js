@@ -62,10 +62,39 @@ export class WaitingRoom {
    * @returns {Date|null} La date, ou `null` si le monde n'en annonce aucune.
    */
   static get nextSession() {
-    const raw = game.world?.nextSession;
+    const raw = this.stamp;
     if (!raw) return null;
     const date = new Date(raw);
     return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  /**
+   * L'heure de la séance telle qu'elle vaut pour ce client, en ISO.
+   *
+   * Changer la configuration du monde n'envoie rien aux autres clients : le
+   * serveur répond au seul MJ, qui met son `game.world` à jour dans son coin.
+   * Les joueurs en restent donc à la valeur de leur chargement, et c'est le MJ
+   * qui leur annonce la nouvelle par un réglage du monde.
+   *
+   * @type {string}
+   */
+  static get stamp() {
+    if (game.user?.isGM) return game.world?.nextSession ?? "";
+    return this.#announced() || (game.world?.nextSession ?? "");
+  }
+
+  /**
+   * L'heure que le MJ a annoncée, si elle l'a été.
+   *
+   * @returns {string}
+   */
+  static #announced() {
+    try {
+      return game.settings.get(MODULE_ID, SETTINGS.announcedSession) || "";
+    } catch {
+      // Les réglages ne sont posés qu'à l'`init`.
+      return "";
+    }
   }
 
   /**
@@ -111,13 +140,21 @@ export class WaitingRoom {
       onChange: () => WaitingRoom.armSessionStart()
     });
 
+    game.settings.register(MODULE_ID, SETTINGS.announcedSession, {
+      scope: "world",
+      config: false,
+      type: String,
+      default: "",
+      onChange: () => WaitingRoom.onSessionMoved()
+    });
+
     game.settings.register(MODULE_ID, SETTINGS.doorOpenedFor, {
       scope: "world",
       config: false,
       type: String,
       default: "",
       onChange: stamp => {
-        if (stamp === (game.world?.nextSession ?? "")) WaitingRoom.close();
+        if (stamp === WaitingRoom.stamp) WaitingRoom.close();
       }
     });
   }
@@ -141,7 +178,7 @@ export class WaitingRoom {
       return;
     }
 
-    if (game.settings.get(MODULE_ID, SETTINGS.doorOpenedFor) === game.world.nextSession) return;
+    if (this.#doorIsOpen()) return;
 
     this.show({until: next});
   }
@@ -421,8 +458,49 @@ export class WaitingRoom {
       // attente : son ambiance reprend la main sur ce qui jouait.
       const backToWaiting = (next !== null) && (next > Date.now());
       this.armSessionStart();
+      this.announceSession();
       if (backToWaiting) this.startWaitingMusic();
     }, this.#WATCH_INTERVAL);
+  }
+
+  /**
+   * La porte a-t-elle été ouverte pour la séance en cours d'attente ?
+   *
+   * @returns {boolean}
+   */
+  static #doorIsOpen() {
+    return game.settings.get(MODULE_ID, SETTINGS.doorOpenedFor) === this.stamp;
+  }
+
+  /**
+   * Le MJ vient d'annoncer une autre heure : chez les joueurs déjà connectés,
+   * le voile revient si la séance est repoussée, et se lève si elle est
+   * désormais passée. Le MJ, lui, ne patiente pas.
+   *
+   * @returns {void}
+   */
+  static onSessionMoved() {
+    if (game.user.isGM) return;
+    if (!game.settings.get(MODULE_ID, SETTINGS.waitingRoom)) return;
+
+    const next = this.nextSession;
+    if (!next || (next.getTime() <= Date.now()) || this.#doorIsOpen()) {
+      this.close();
+      return;
+    }
+
+    this.show({until: next});
+  }
+
+  /**
+   * Porte l'heure de la séance à la connaissance des joueurs. Un réglage du
+   * monde est le seul chemin : ce module n'ouvre pas de socket.
+   *
+   * @returns {Promise<void>}
+   */
+  static async announceSession() {
+    if (!game.user.isGM) return;
+    await game.settings.set(MODULE_ID, SETTINGS.announcedSession, game.world?.nextSession ?? "");
   }
 
   /**
