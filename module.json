@@ -1,0 +1,43 @@
+{
+  "id": "fq-cosmetic-features",
+  "title": "FQ Cosmetic Features",
+  "description": "<p>Petits habillages d'interface pour les tables FQ. Pour le moment : la salle d'attente, un voile qui tient les joueurs à la porte jusqu'à l'heure de la séance en leur montrant qui est déjà arrivé.</p>",
+  "version": "3.0.2",
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json",
+      "flags": {}
+    },
+    {
+      "lang": "fr",
+      "name": "Français",
+      "path": "lang/fr.json",
+      "flags": {}
+    }
+  ],
+  "authors": [
+    {
+      "name": "Lyrkhan",
+      "url": "https://github.com/LyrkhanJenkins",
+      "discord": "lyrkhanjenkins",
+      "flags": {}
+    }
+  ],
+  "socket": false,
+  "url": "",
+  "manifest": "",
+  "download": "",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.371"
+  },
+  "esmodules": [
+    "src/module.js"
+  ],
+  "styles": [
+    "styles/fq-cosmetic-features.css"
+  ],
+  "flags": {}
+}

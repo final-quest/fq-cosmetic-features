@@ -1,0 +1,253 @@
+/* -------------------------------------------- */
+/*  Salle d'attente (src/waiting-room.js)       */
+/* -------------------------------------------- */
+
+.fq-waiting-room {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    font-family: var(--font-primary, inherit);
+    color: #f0e6d2;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
+    cursor: default;
+    user-select: none;
+}
+
+.fq-waiting-room.fq-wr-visible {
+    opacity: 1;
+}
+
+/* Le décor : l'image de fond du monde, assombrie, derrière un voile. */
+.fq-wr-backdrop {
+    position: absolute;
+    inset: -2%;
+    background-color: #0a0a0c;
+    background-position: center;
+    background-size: cover;
+    filter: brightness(0.32) saturate(0.75) blur(3px);
+    transform: scale(1.04);
+}
+
+.fq-wr-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgb(0 0 0 / 25%) 0%, rgb(0 0 0 / 82%) 100%);
+}
+
+.fq-wr-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    width: min(42rem, 100%);
+    max-height: 100%;
+    padding: 2.5rem 2rem;
+    overflow-y: auto;
+    text-align: center;
+    background: rgb(12 12 16 / 72%);
+    border: 1px solid rgb(201 168 106 / 35%);
+    border-radius: 6px;
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 70%);
+    backdrop-filter: blur(6px);
+}
+
+/* -------------------------------------------- */
+/*  En-tête                                     */
+/* -------------------------------------------- */
+
+.fq-wr-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.fq-wr-title {
+    margin: 0;
+    border: none;
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: 0.06em;
+    color: #e8d6a8;
+}
+
+.fq-wr-lead {
+    margin: 0;
+    font-size: 0.95rem;
+    font-style: italic;
+    letter-spacing: 0.04em;
+    opacity: 0.75;
+}
+
+/* -------------------------------------------- */
+/*  Décompte                                    */
+/* -------------------------------------------- */
+
+.fq-wr-countdown {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 1.5rem;
+}
+
+.fq-wr-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    min-width: 3.5rem;
+}
+
+.fq-wr-value {
+    font-size: 3.25rem;
+    font-weight: 300;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: #fff8e6;
+}
+
+.fq-wr-unit-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    opacity: 0.6;
+}
+
+.fq-wr-when {
+    margin: -0.5rem 0 0;
+    font-size: 0.9rem;
+    opacity: 0.7;
+}
+
+.fq-wr-when::first-letter {
+    text-transform: uppercase;
+}
+
+/* -------------------------------------------- */
+/*  La table                                    */
+/* -------------------------------------------- */
+
+.fq-wr-table {
+    width: 100%;
+    padding-top: 1rem;
+    border-top: 1px solid rgb(201 168 106 / 20%);
+}
+
+.fq-wr-table-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    margin: 0 0 0.9rem;
+    border: none;
+    font-size: 0.75rem;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    opacity: 0.7;
+}
+
+.fq-wr-table-count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+.fq-wr-guests {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fq-wr-guest {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.75rem 0.3rem 0.3rem;
+    background: rgb(255 255 255 / 4%);
+    border: 1px solid rgb(255 255 255 / 8%);
+    border-radius: 2rem;
+    opacity: 0.4;
+    filter: grayscale(1);
+    transition: opacity 0.4s ease, filter 0.4s ease, background-color 0.4s ease;
+}
+
+.fq-wr-guest.fq-wr-here {
+    background: rgb(201 168 106 / 12%);
+    border-color: rgb(201 168 106 / 30%);
+    opacity: 1;
+    filter: none;
+}
+
+.fq-wr-avatar {
+    width: 2rem;
+    height: 2rem;
+    flex: 0 0 auto;
+    object-fit: cover;
+    background: #1a1a1f;
+    border: 2px solid rgb(255 255 255 / 25%);
+    border-radius: 50%;
+}
+
+.fq-wr-guest-name {
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.fq-wr-crown {
+    font-size: 0.7rem;
+    color: #e8d6a8;
+    opacity: 0.8;
+}
+
+/* -------------------------------------------- */
+/*  Pied                                        */
+/* -------------------------------------------- */
+
+.fq-wr-footer {
+    margin: 0;
+    font-size: 0.8rem;
+    font-style: italic;
+    opacity: 0.5;
+}
+
+/* -------------------------------------------- */
+/*  Écrans étroits et confort visuel            */
+/* -------------------------------------------- */
+
+@media (width <= 40rem) {
+    .fq-wr-panel {
+        padding: 1.75rem 1.25rem;
+    }
+
+    .fq-wr-title {
+        font-size: 1.5rem;
+    }
+
+    .fq-wr-countdown {
+        gap: 1rem;
+    }
+
+    .fq-wr-value {
+        font-size: 2.25rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fq-waiting-room,
+    .fq-wr-guest {
+        transition: none;
+    }
+}

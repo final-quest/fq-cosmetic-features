@@ -1,0 +1,17 @@
+{
+  "FQCOSM.moduleTitle": "FQ Cosmetic Features",
+  "FQCOSM.settings.waitingRoom.name": "Waiting room before the session",
+  "FQCOSM.settings.waitingRoom.hint": "If enabled, players who log in before the next session's start time wait behind a full-screen veil counting down the remaining time and showing who has already arrived. The time is the world configuration's \"Next Session\" field: with no scheduled date, or once the time has passed, nobody is held back. The GM is never held back and can open the door early.",
+  "FQCOSM.waitingRoom.lead": "The session starts in",
+  "FQCOSM.waitingRoom.table": "At the table",
+  "FQCOSM.waitingRoom.footer": "The table will open on its own. No need to reload.",
+  "FQCOSM.waitingRoom.units.days": "days",
+  "FQCOSM.waitingRoom.units.hours": "hours",
+  "FQCOSM.waitingRoom.units.minutes": "minutes",
+  "FQCOSM.waitingRoom.units.seconds": "seconds",
+  "FQCOSM.waitingRoom.present": "{name} has arrived",
+  "FQCOSM.waitingRoom.absent": "{name} has not arrived yet",
+  "FQCOSM.waitingRoom.gmNotice": "Waiting room active: players will wait until {when}.",
+  "FQCOSM.waitingRoom.gmOnly": "GM only.",
+  "FQCOSM.waitingRoom.doorOpened": "Door opened: waiting players are coming in."
+}
