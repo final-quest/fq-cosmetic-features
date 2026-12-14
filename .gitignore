@@ -11,3 +11,6 @@ node_modules/
 
 # Temporary
 /coverage/
+
+# Rapports de CI
+test-results.xml
