@@ -63,6 +63,7 @@ export function installFoundry({
   background = null,
   character = null,
   journals = [],
+  packs = [],
   sceneAudio = null,
 } = {}) {
   const notifications = [];
@@ -127,7 +128,26 @@ export function installFoundry({
         : null,
     },
     users,
-    journal: journals.map((visible, index) => ({ id: `j${index}`, visible })),
+    journal: journals.map((entry, index) => {
+      const visible = typeof entry === "boolean" ? entry : entry.visible !== false;
+      const name = typeof entry === "boolean" ? `Note ${index + 1}` : entry.name;
+      return {
+        id: `j${index}`,
+        name,
+        visible,
+        sheet: { render: (options) => opened.push({ journal: name, options }) },
+      };
+    }),
+    packs: packs.map((pack, p) => ({
+      documentName: pack.documentName ?? "JournalEntry",
+      title: pack.title,
+      visible: pack.visible !== false,
+      getIndex: async () => (pack.entries ?? []).map((name, e) => ({ _id: `p${p}e${e}`, name })),
+      getDocument: async (id) => ({
+        name: (pack.entries ?? [])[Number(id.split("e")[1])],
+        sheet: { render: (options) => opened.push({ pack: pack.title, id, options }) },
+      }),
+    })),
     scenes: { active: sceneAudio ? scenes[sceneAudio] : null },
     world: {
       title,

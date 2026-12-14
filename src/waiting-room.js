@@ -35,6 +35,9 @@ export class WaitingRoom {
   /** Le minuteur du MJ jusqu'au début de la séance. @type {number|null} */
   static #sessionTimer = null;
 
+  /** Le panneau des notes est-il déplié ? @type {boolean} */
+  static #notesOpen = false;
+
   /**
    * Le voile est-il à l'écran ?
    *
@@ -201,6 +204,7 @@ export class WaitingRoom {
 
     this.#element = null;
     this.#target = null;
+    this.#notesOpen = false;
 
     if (this.#ticker) {
       window.clearInterval(this.#ticker);
@@ -340,6 +344,7 @@ export class WaitingRoom {
                     <ul class="fq-wr-guests"></ul>
                 </section>
                 <nav class="fq-wr-actions"></nav>
+                <section class="fq-wr-notes" hidden></section>
                 <footer class="fq-wr-footer"></footer>
             </section>`;
 
@@ -486,12 +491,12 @@ export class WaitingRoom {
         () => character.sheet?.render({force: true})));
     }
 
-    // Le répertoire des journaux en fenêtre flottante : elle passe au-dessus du
-    // voile, et le joueur y retrouve ses dossiers et sa recherche plutôt qu'une
-    // liste que ce module aurait à tenir.
-    if (game.journal?.some(entry => entry.visible)) {
-      actions.append(this.#actionButton("fa-book-open", "FQCOSM.waitingRoom.openJournal",
-        () => ui.journal?.renderPopout()));
+    // Les notes, dépliées dans le voile. Le répertoire de Foundry ne montrerait
+    // que les entrées du monde : l'essentiel des notes d'une campagne vit dans
+    // des compendiums, qu'il faut donc réunir ici avec elles.
+    if (this.#hasNotes()) {
+      actions.append(this.#actionButton("fa-book-open", "FQCOSM.waitingRoom.openNotes",
+        () => this.toggleNotes()));
     }
   }
 
@@ -519,6 +524,105 @@ export class WaitingRoom {
     button.append(glyph, label);
     button.addEventListener("click", onClick);
     return button;
+  }
+
+  /**
+   * Y a-t-il quelque chose à lire ? Une entrée du monde visible, ou un
+   * compendium de journaux ouvert à cet utilisateur.
+   *
+   * @returns {boolean}
+   */
+  static #hasNotes() {
+    if (game.journal?.some(entry => entry.visible)) return true;
+    return this.#journalPacks().length > 0;
+  }
+
+  /**
+   * Les compendiums de journaux que cet utilisateur peut consulter.
+   *
+   * @returns {Array<object>}
+   */
+  static #journalPacks() {
+    return [...(game.packs ?? [])]
+      .filter(pack => (pack.documentName === "JournalEntry") && pack.visible);
+  }
+
+  /**
+   * Déplie ou replie le panneau des notes. Les index des compendiums ne sont
+   * lus qu'à la première ouverture.
+   *
+   * @returns {Promise<void>}
+   */
+  static async toggleNotes() {
+    const panel = this.#element?.querySelector(".fq-wr-notes");
+    if (!panel) return;
+
+    this.#notesOpen = !this.#notesOpen;
+    panel.hidden = !this.#notesOpen;
+    if (this.#notesOpen) await this.#paintNotes(panel);
+  }
+
+  /**
+   * Remplit le panneau : les entrées du monde d'abord, puis chaque compendium
+   * sous son propre titre. Chaque entrée ouvre sa fiche, qui s'affiche par-
+   * dessus le voile.
+   *
+   * @param {HTMLElement} panel - Le panneau à remplir.
+   *
+   * @returns {Promise<void>}
+   */
+  static async #paintNotes(panel) {
+    const groups = [];
+
+    const worldEntries = [...(game.journal ?? [])].filter(entry => entry.visible);
+    if (worldEntries.length) {
+      groups.push({
+        title: game.i18n.localize("FQCOSM.waitingRoom.notesWorld"),
+        entries: worldEntries.map(entry => ({
+          name: entry.name,
+          open: () => entry.sheet?.render({force: true})
+        }))
+      });
+    }
+
+    for (const pack of this.#journalPacks()) {
+      const index = await pack.getIndex();
+      const entries = [...index].map(entry => ({
+        name: entry.name,
+        open: async () => (await pack.getDocument(entry._id))?.sheet?.render({force: true})
+      }));
+      if (entries.length) groups.push({title: pack.title, entries});
+    }
+
+    // Le voile a pu se lever pendant la lecture des index.
+    if (!this.#element?.contains(panel)) return;
+
+    panel.replaceChildren(...groups.map(group => {
+      const section = document.createElement("section");
+      section.className = "fq-wr-notes-group";
+
+      const heading = document.createElement("h3");
+      heading.className = "fq-wr-notes-title";
+      heading.textContent = group.title;
+
+      const list = document.createElement("ul");
+      list.className = "fq-wr-notes-list";
+      list.append(...group.entries
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(entry => {
+          const item = document.createElement("li");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "fq-wr-note";
+          button.textContent = entry.name;
+          button.addEventListener("click", entry.open);
+          item.append(button);
+          return item;
+        }));
+
+      section.append(heading, list);
+      return section;
+    }));
   }
 
   /**

@@ -19,12 +19,18 @@ que Foundry porte déjà sur le monde (*Paramètres → Configuration du monde*)
 
 Réglage : **Salle d'attente avant la séance**, actif par défaut.
 
-### Consulter sa fiche et ses journaux
+### Consulter sa fiche et ses notes
 
-Patienter ne veut pas dire fixer un compte à rebours. Deux boutons ouvrent la
-fiche du personnage assigné et le répertoire des journaux ; les fenêtres
-s'affichent par-dessus le voile et restent utilisables jusqu'au début de la
-séance. Chaque bouton n'apparaît que s'il mène quelque part.
+Patienter ne veut pas dire fixer un compte à rebours. Deux boutons : **Ma
+fiche**, qui ouvre la fiche du personnage assigné, et **Notes**, qui déplie la
+liste de tout ce que ce joueur peut lire. Chacun n'apparaît que s'il mène
+quelque part.
+
+Les notes réunissent les entrées de journal **du monde et des compendiums**,
+chaque compendium sous son titre. C'est la différence avec le répertoire de
+Foundry, qui ne montre que le monde : l'essentiel des notes d'une campagne vit
+dans des compendiums. Les fiches ouvertes depuis le voile s'affichent par-dessus
+lui et restent utilisables jusqu'au début de la séance.
 
 Réglage : **Consulter sa fiche et ses journaux pendant l'attente**, actif par
 défaut.
@@ -71,7 +77,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 68 vérifications
+npm test        # Vitest — 75 vérifications
 npm run lint    # ESLint
 ```
 
