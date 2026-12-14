@@ -62,6 +62,8 @@ export function installFoundry({
   title = "Les Chroniques d'Eizh",
   background = null,
   character = null,
+  cards = [],
+  cardEngine = true,
   journals = [],
   packs = [],
   sceneAudio = null,
@@ -71,6 +73,13 @@ export function installFoundry({
   const played = [];
   const hooks = new Map();
   let nextHookId = 1;
+
+  // La façade de fq-card-engine, quand ce module est de la partie.
+  if (cardEngine) {
+    globalThis.FqCardEngineModule = {
+      openSpellbook: () => opened.push({ spellbook: true }),
+    };
+  }
 
   globalThis.CONST = {
     USER_ROLES: { NONE: 0, PLAYER: 1, TRUSTED: 2, ASSISTANT: 3, GAMEMASTER: 4 },
@@ -140,12 +149,20 @@ export function installFoundry({
   globalThis.game = {
     modules: new Map([[MODULE_ID, {}]]),
     user: {
+      id: "self",
       isGM,
       character: character
         ? { name: character, sheet: { render: (options) => opened.push({ sheet: character, options }) } }
         : null,
     },
     users,
+    cards: cards.map((type, index) => ({
+      id: `c${index}`,
+      // fq-card-engine reconnaît une bibliothèque à ces trois marques.
+      ownership: { self: 3 },
+      system: { fq: { type, owner: "self" } },
+      sheet: { render: (options) => opened.push({ cards: type, options }) },
+    })),
     journal: journals.map((entry, index) => {
       const plain = typeof entry === "boolean";
       const visible = plain ? entry : entry.visible !== false;
@@ -228,6 +245,7 @@ export function installFoundry({
 export function teardownFoundry() {
   document.body.replaceChildren();
   delete globalThis.game;
+  delete globalThis.FqCardEngineModule;
   delete globalThis.Hooks;
   delete globalThis.CONST;
   delete globalThis.ui;

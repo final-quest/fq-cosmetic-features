@@ -250,3 +250,51 @@ describe("le clavier pendant la consultation", () => {
     expect(seen).toEqual(["foundry"]);
   });
 });
+
+describe("la bibliothèque de cartes", () => {
+  const clickSpellbook = () =>
+    [...document.querySelectorAll(".fq-wr-action")]
+      .find((b) => b.textContent === "FQCOSM.waitingRoom.openSpellbook")
+      .click();
+
+  it("n'est pas proposée à qui n'en a pas", async () => {
+    await veilWith({ cards: [] });
+    expect(buttons()).toEqual([]);
+  });
+
+  it("n'est pas proposée sans le deck que sa fenêtre exige", async () => {
+    // fq-card-engine réclame les deux : sans deck, sa fenêtre se contente d'un
+    // avertissement, et le bouton ne mènerait nulle part.
+    await veilWith({ cards: ["SPELLBOOK"] });
+    expect(buttons()).toEqual([]);
+  });
+
+  it("apparaît en troisième, après la fiche et les notes", async () => {
+    await veilWith({ character: "Pakhur", journals: [true], cards: ["SPELLBOOK", "DECK"] });
+    expect(buttons()).toEqual([
+      "FQCOSM.waitingRoom.openSheet",
+      "FQCOSM.waitingRoom.openNotes",
+      "FQCOSM.waitingRoom.openSpellbook",
+    ]);
+  });
+
+  it("s'ouvre par la façade de fq-card-engine", async () => {
+    const world = await veilWith({ cards: ["SPELLBOOK", "DECK"] });
+    clickSpellbook();
+    expect(world.opened).toEqual([{ spellbook: true }]);
+  });
+
+  it("retombe sur la fiche du document quand la façade manque", async () => {
+    const world = await veilWith({ cards: ["SPELLBOOK", "DECK"], cardEngine: false });
+    clickSpellbook();
+    expect(world.opened).toEqual([{ cards: "SPELLBOOK", options: { force: true } }]);
+  });
+
+  it("ignore une bibliothèque qui n'est pas la sienne", async () => {
+    await veilWith({ cards: ["SPELLBOOK", "DECK"] });
+    for (const deck of game.cards) deck.system.fq.owner = "someone-else";
+    WaitingRoom.refreshActions();
+
+    expect(buttons()).toEqual([]);
+  });
+});

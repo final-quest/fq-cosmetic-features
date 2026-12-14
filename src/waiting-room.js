@@ -1,4 +1,4 @@
-import {MODULE_ID, SETTINGS} from "./constants.js";
+import {DECK_TYPE, MODULE_ID, SETTINGS, SPELLBOOK_TYPE} from "./constants.js";
 
 /** Avatar de repli, quand l'utilisateur n'en a pas. */
 const DEFAULT_AVATAR = "icons/svg/mystery-man.svg";
@@ -577,6 +577,56 @@ export class WaitingRoom {
       actions.append(this.#actionButton("fa-book-open", "FQCOSM.waitingRoom.openNotes",
         () => this.toggleNotes()));
     }
+
+    // La bibliothèque de cartes, quand fq-card-engine en tient une pour ce
+    // joueur.
+    if (this.#hasSpellbook()) {
+      actions.append(this.#actionButton("fa-wand-sparkles", "FQCOSM.waitingRoom.openSpellbook",
+        () => this.openSpellbook()));
+    }
+  }
+
+  /**
+   * Le document `Cards` d'un type FQ donné appartenant à ce joueur. Même
+   * critère que fq-card-engine : propriétaire dans l'ownership, et un
+   * `system.fq` qui porte le type et le propriétaire.
+   *
+   * @param {string} type - Le type FQ cherché.
+   *
+   * @returns {object|null}
+   */
+  static #fqCards(type) {
+    return [...(game.cards ?? [])].find(cards =>
+      (cards.ownership?.[game.user.id] === 3)
+      && (cards.system?.fq?.type === type)
+      && (cards.system?.fq?.owner === game.user.id)) ?? null;
+  }
+
+  /**
+   * Ce joueur a-t-il une bibliothèque à ouvrir ? La fenêtre de fq-card-engine
+   * réclame aussi son deck : sans lui elle s'en tient à un avertissement, et
+   * un bouton qui ne mène qu'à cela ne vaut pas mieux qu'un bouton absent.
+   *
+   * @returns {boolean}
+   */
+  static #hasSpellbook() {
+    return Boolean(this.#fqCards(SPELLBOOK_TYPE) && this.#fqCards(DECK_TYPE));
+  }
+
+  /**
+   * Ouvre la bibliothèque par la façade de fq-card-engine : c'est le geste que
+   * le joueur connaît déjà. Sans elle, la fiche du document reste lisible.
+   *
+   * @returns {void}
+   */
+  static openSpellbook() {
+    const engine = globalThis.FqCardEngineModule;
+    if (typeof engine?.openSpellbook === "function") {
+      engine.openSpellbook();
+      return;
+    }
+
+    this.#fqCards(SPELLBOOK_TYPE)?.sheet?.render({force: true});
   }
 
   /**

@@ -19,12 +19,12 @@ que Foundry porte déjà sur le monde (*Paramètres → Configuration du monde*)
 
 Réglage : **Salle d'attente avant la séance**, actif par défaut.
 
-### Consulter sa fiche et ses notes
+### Consulter sa fiche, ses notes et sa bibliothèque
 
-Patienter ne veut pas dire fixer un compte à rebours. Deux boutons : **Ma
-fiche**, qui ouvre la fiche du personnage assigné, et **Notes**, qui déplie la
-liste de tout ce que ce joueur peut lire. Chacun n'apparaît que s'il mène
-quelque part.
+Patienter ne veut pas dire fixer un compte à rebours. Jusqu'à trois boutons :
+**Ma fiche**, qui ouvre la fiche du personnage assigné, **Notes**, qui déplie
+la liste de tout ce que ce joueur peut lire, et **Bibliothèque**, qui ouvre sa
+bibliothèque de cartes. Chacun n'apparaît que s'il mène quelque part.
 
 Les notes montrent d'emblée les entrées de journal **du monde** que ce joueur
 peut lire. Les compendiums s'y ajoutent **au choix du MJ** : le réglage
@@ -36,6 +36,13 @@ alors que l'essentiel des notes d'une campagne vit en compendium.
 Retenir un compendium n'ouvre rien de force : ses propres permissions décident
 ensuite de ce que chaque joueur y voit, et un compendium fermé aux joueurs le
 reste.
+La bibliothèque est celle de [fq-card-engine](https://github.com/final-quest/fq-card-engine) :
+le document `Cards` dont `system.fq` porte le type `SPELLBOOK` et désigne ce
+joueur. Ce module n'en dépend pas — il reconnaît le document à ces marques et
+s'efface s'il n'y en a pas. Le bouton passe par la façade du moteur, le geste
+que le joueur connaît, et retombe sur la fiche du document si elle manque. Il
+réclame aussi le deck du joueur, sans lequel la fenêtre du grimoire ne
+s'ouvrirait pas.
 
 Les entrées du monde **sans page lisible** sont écartées. Des modules en posent
 une pour y ranger leurs données — Sequencer y garde sa base d'effets sous le
@@ -102,7 +109,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 85 vérifications
+npm test        # Vitest — 91 vérifications
 npm run lint    # ESLint
 ```
 
