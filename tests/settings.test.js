@@ -45,10 +45,13 @@ describe("réglages du module", () => {
     expect(WaitingRoom.isOpen).toBe(false);
   });
 
-  it("rallumer le réglage ne repose pas le voile de lui-même", async () => {
+  it("rallumer le réglage repose le voile de ceux qui patientent", async () => {
     await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoom, false);
-    await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoom, true);
     expect(WaitingRoom.isOpen).toBe(false);
+
+    // La bascule vaut dans les deux sens : le joueur qui attend est repris.
+    await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoom, true);
+    expect(WaitingRoom.isOpen).toBe(true);
   });
 
   it("la porte ouverte pour cette séance lève le voile sur chaque client", async () => {

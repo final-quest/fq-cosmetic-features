@@ -20,7 +20,6 @@ Hooks.once("setup", () => {
 });
 
 Hooks.once("ready", () => {
-  WaitingRoom.autoShow();
   WaitingRoom.checkSession({initial: true});
 
   // Changer l'heure de la séance n'émet aucun hook : la fermeture de la

@@ -1,7 +1,6 @@
 /** Identifiant du module, tel qu'il est déclaré dans `module.json`. */
 export const MODULE_ID = "fq-cosmetic-features";
 
-/** Clés des réglages du module. */
 /**
  * La bibliothèque de cartes d'un joueur, telle que fq-card-engine la pose :
  * un document `Cards` dont `system.fq` porte le type et le propriétaire.
@@ -19,10 +18,12 @@ export const SPELLBOOK_TYPE = "SPELLBOOK";
  */
 export const DECK_TYPE = "DECK";
 
+/** Clés des réglages du module. */
 export const SETTINGS = {
   waitingRoom: "waitingRoom",
   waitingRoomAccess: "waitingRoomAccess",
   sessionMusic: "sessionMusic",
+  gmCountdown: "gmCountdown",
   notesPacks: "notesPacks",
   waitingRoomPlaylist: "waitingRoomPlaylist",
   doorOpenedFor: "doorOpenedFor",

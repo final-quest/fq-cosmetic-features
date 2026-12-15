@@ -1,8 +1,5 @@
 import {DECK_TYPE, MODULE_ID, SETTINGS, SPELLBOOK_TYPE} from "./constants.js";
 
-/** Avatar de repli, quand l'utilisateur n'en a pas. */
-const DEFAULT_AVATAR = "icons/svg/mystery-man.svg";
-
 /**
  * La salle d'attente : un voile plein écran qui tient les joueurs à la porte
  * jusqu'à l'heure de la séance, en leur montrant qui est déjà arrivé.
@@ -32,6 +29,12 @@ export class WaitingRoom {
   /** Le garde qui retient le clavier. @type {((event: KeyboardEvent) => void)|null} */
   static #keyGuard = null;
 
+  /** Le repère du MJ, tant qu'il est à l'écran. @type {HTMLElement|null} */
+  static #badge = null;
+
+  /** La seconde qui bat pour le repère. @type {number|null} */
+  static #badgeTicker = null;
+
   /** Le minuteur du MJ jusqu'au début de la séance. @type {number|null} */
   static #sessionTimer = null;
 
@@ -46,9 +49,6 @@ export class WaitingRoom {
 
   /** Tous les combien le MJ relit l'heure de la séance. @type {number} */
   static #WATCH_INTERVAL = 30000;
-
-  /** Le panneau des notes est-il déplié ? @type {boolean} */
-  static #notesOpen = false;
 
   /**
    * Le voile est-il à l'écran ?
@@ -82,21 +82,34 @@ export class WaitingRoom {
    * @type {string}
    */
   static get stamp() {
-    if (game.user?.isGM) return game.world?.nextSession ?? "";
-    return this.#announced() || (game.world?.nextSession ?? "");
+    if (game.user?.isGM) return this.#worldStamp;
+    return this.#setting(SETTINGS.announcedSession, "") || this.#worldStamp;
   }
 
   /**
-   * L'heure que le MJ a annoncée, si elle l'a été.
+   * L'heure que le monde porte, telle que le serveur l'a donnée à ce client.
    *
-   * @returns {string}
+   * @type {string}
    */
-  static #announced() {
+  static get #worldStamp() {
+    return game.world?.nextSession ?? "";
+  }
+
+  /**
+   * Un réglage du module, à l'abri de l'ordre de chargement : Foundry lève sur
+   * un réglage qui n'est pas encore enregistré, et les nôtres ne le sont qu'à
+   * l'`init` ou au `setup`.
+   *
+   * @param {string} key      - La clé du réglage.
+   * @param {*}      fallback - Ce qu'il vaut avant d'exister.
+   *
+   * @returns {*}
+   */
+  static #setting(key, fallback) {
     try {
-      return game.settings.get(MODULE_ID, SETTINGS.announcedSession) || "";
+      return game.settings.get(MODULE_ID, key) ?? fallback;
     } catch {
-      // Les réglages ne sont posés qu'à l'`init`.
-      return "";
+      return fallback;
     }
   }
 
@@ -118,9 +131,9 @@ export class WaitingRoom {
       default: true,
       name: "FQCOSM.settings.waitingRoom.name",
       hint: "FQCOSM.settings.waitingRoom.hint",
-      onChange: enabled => {
-        if (!enabled) WaitingRoom.close();
-      }
+      // Décocher lève le voile, cocher le repose : la bascule vaut dans les
+      // deux sens, et pour les joueurs déjà connectés.
+      onChange: () => WaitingRoom.checkSession()
     });
 
     game.settings.register(MODULE_ID, SETTINGS.waitingRoomAccess, {
@@ -143,12 +156,26 @@ export class WaitingRoom {
       onChange: () => WaitingRoom.armSessionStart()
     });
 
+    game.settings.register(MODULE_ID, SETTINGS.gmCountdown, {
+      scope: "world",
+      config: true,
+      type: Boolean,
+      default: true,
+      name: "FQCOSM.settings.gmCountdown.name",
+      hint: "FQCOSM.settings.gmCountdown.hint",
+      onChange: () => WaitingRoom.checkSession()
+    });
+
     game.settings.register(MODULE_ID, SETTINGS.announcedSession, {
       scope: "world",
       config: false,
       type: String,
       default: "",
-      onChange: () => WaitingRoom.onSessionMoved()
+      // L'annonce est faite pour les autres : le MJ en est la source, et se
+      // rappeler ici sur sa propre écriture tournerait en rond.
+      onChange: () => {
+        if (!game.user?.isGM) WaitingRoom.checkSession();
+      }
     });
 
     game.settings.register(MODULE_ID, SETTINGS.doorOpenedFor, {
@@ -156,34 +183,8 @@ export class WaitingRoom {
       config: false,
       type: String,
       default: "",
-      onChange: stamp => {
-        if (stamp === WaitingRoom.stamp) WaitingRoom.close();
-      }
+      onChange: () => WaitingRoom.checkSession()
     });
-  }
-
-  /**
-   * Décide, à la connexion, si ce client doit patienter. Le MJ n'est jamais
-   * retenu : il reçoit seulement un rappel que ses joueurs, eux, le sont.
-   *
-   * @returns {void}
-   */
-  static autoShow() {
-    if (!game.settings.get(MODULE_ID, SETTINGS.waitingRoom)) return;
-
-    const next = this.nextSession;
-    if (!next || next.getTime() <= Date.now()) return;
-
-    if (game.user.isGM) {
-      ui.notifications.info(game.i18n.format("FQCOSM.waitingRoom.gmNotice", {
-        when: this.#formatDate(next)
-      }));
-      return;
-    }
-
-    if (this.#doorIsOpen()) return;
-
-    this.show({until: next});
   }
 
   /**
@@ -203,19 +204,22 @@ export class WaitingRoom {
       : this.nextSession ?? new Date(Date.now() + 3600000);
     this.#target = target;
 
-    if (this.#element) {
-      this.#paintCountdown();
-      this.#paintGuests();
-      this.#paintActions();
-      return;
-    }
-
-    const element = this.#build();
-    this.#element = element;
-    document.body.append(element);
+    if (!this.#element) this.#mount();
     this.#paintCountdown();
     this.#paintGuests();
     this.#paintActions();
+  }
+
+  /**
+   * Pose le voile dans la page et tout ce qui le tient en vie : la liste qui
+   * se met à jour, le garde du clavier, la seconde qui bat.
+   *
+   * @returns {void}
+   */
+  static #mount() {
+    const element = this.#build();
+    this.#element = element;
+    document.body.append(element);
 
     // La liste se tient à jour d'elle-même : quelqu'un arrive, se renomme,
     // change d'avatar.
@@ -253,7 +257,6 @@ export class WaitingRoom {
 
     this.#element = null;
     this.#target = null;
-    this.#notesOpen = false;
 
     if (this.#ticker) {
       window.clearInterval(this.#ticker);
@@ -292,7 +295,7 @@ export class WaitingRoom {
     }
     // `diff: false` : sans lui, rouvrir la porte pour la même séance ne
     // modifierait pas le document et aucun client ne serait rappelé.
-    await game.settings.set(MODULE_ID, SETTINGS.doorOpenedFor, game.world?.nextSession ?? "", {diff: false});
+    await game.settings.set(MODULE_ID, SETTINGS.doorOpenedFor, this.#worldStamp, {diff: false});
 
     // La séance commence maintenant : l'attente tombe, et avec elle le
     // minuteur et l'ambiance qui l'accompagnait.
@@ -310,7 +313,6 @@ export class WaitingRoom {
   static refreshActions() {
     // Le panneau se replie : ce qu'il montre dépend des réglages qui viennent
     // de changer, et il se rouvrira à jour.
-    this.#notesOpen = false;
     const panel = this.#element?.querySelector(".fq-wr-notes");
     if (panel) {
       panel.hidden = true;
@@ -356,7 +358,11 @@ export class WaitingRoom {
       type: String,
       choices: playlists,
       default: "",
-      onChange: () => WaitingRoom.armSessionStart()
+      // Changer de playlist en pleine attente doit s'entendre aussitôt :
+      // réarmer le minuteur n'y suffirait pas.
+      onChange: () => {
+        if (WaitingRoom.isWaiting) WaitingRoom.startWaitingMusic();
+      }
     });
   }
 
@@ -368,7 +374,7 @@ export class WaitingRoom {
    * @returns {void}
    */
   static armSessionStart() {
-    this.#disarmSessionStart();
+    this.#clearSessionTimer();
     if (!game.user.isGM) return;
 
     const next = this.nextSession;
@@ -433,17 +439,17 @@ export class WaitingRoom {
    * @returns {Promise<void>}
    */
   static async #stopOtherMusic(keep) {
-    for (const playlist of game.playlists ?? []) {
-      if (keep && (playlist.id === keep.id)) continue;
-
+    const sounding = (game.playlists ?? []).filter(playlist => {
+      if (keep && (playlist.id === keep.id)) return false;
       // Une playlist peut être à l'arrêt alors qu'un de ses sons joue encore.
-      const sounding = playlist.playing
-        || [...(playlist.sounds ?? [])].some(sound => sound.playing);
-      if (sounding) await playlist.stopAll();
-    }
+      return playlist.playing || (playlist.sounds ?? []).some(sound => sound.playing);
+    });
+
+    // Rien ne lie ces arrêts les uns aux autres : les enchaîner ne ferait
+    // qu'allonger le silence d'autant d'allers-retours.
+    await Promise.all(sounding.map(playlist => playlist.stopAll()));
   }
 
-  /** Désarme le minuteur de début de séance. @returns {void} */
   /**
    * Foundry n'annonce par aucun hook que l'heure de la séance a changé dans la
    * configuration du monde. Le MJ la relit donc de loin en loin : sans cela,
@@ -470,27 +476,7 @@ export class WaitingRoom {
    * @returns {boolean}
    */
   static #doorIsOpen() {
-    return game.settings.get(MODULE_ID, SETTINGS.doorOpenedFor) === this.stamp;
-  }
-
-  /**
-   * Le MJ vient d'annoncer une autre heure : chez les joueurs déjà connectés,
-   * le voile revient si la séance est repoussée, et se lève si elle est
-   * désormais passée. Le MJ, lui, ne patiente pas.
-   *
-   * @returns {void}
-   */
-  static onSessionMoved() {
-    if (game.user.isGM) return;
-    if (!game.settings.get(MODULE_ID, SETTINGS.waitingRoom)) return;
-
-    const next = this.nextSession;
-    if (!next || (next.getTime() <= Date.now()) || this.#doorIsOpen()) {
-      this.close();
-      return;
-    }
-
-    this.show({until: next});
+    return this.#setting(SETTINGS.doorOpenedFor, "") === this.stamp;
   }
 
   /**
@@ -501,7 +487,7 @@ export class WaitingRoom {
    */
   static async announceSession() {
     if (!game.user.isGM) return;
-    await game.settings.set(MODULE_ID, SETTINGS.announcedSession, game.world?.nextSession ?? "");
+    await game.settings.set(MODULE_ID, SETTINGS.announcedSession, this.#worldStamp);
   }
 
   /**
@@ -521,23 +507,49 @@ export class WaitingRoom {
    * chemin — connexion, fenêtre de configuration refermée, veille, échéance et
    * ouverture de porte y mènent tous.
    *
-   * @param {object} [options]
-   * @param {boolean} [options.initial] - À la connexion : une séance déjà
-   *   commencée garde alors l'ambiance que le MJ lui a donnée.
+   * @param {object}  [options]
+   * @param {boolean} [options.initial] - L'appel vient de la connexion. Une
+   *   séance déjà commencée garde alors l'ambiance que le MJ lui a donnée, et
+   *   c'est le seul moment où il est prévenu que ses joueurs patientent.
    *
    * @returns {Promise<void>}
    */
   static async checkSession({initial = false} = {}) {
     this.armSessionStart();
-    if (!game.user.isGM) return;
-
-    await this.announceSession();
 
     const waiting = this.isWaiting;
-    if (this.#waitingState === waiting) return;
+    const enabled = this.#setting(SETTINGS.waitingRoom, true);
+
+    // Le voile suit l'attente, dans un sens comme dans l'autre. Le MJ n'est
+    // jamais retenu — et s'il se l'est posé à la main, il le perd dès que la
+    // table cesse d'attendre.
+    if (waiting && enabled && !game.user.isGM) this.show({until: this.nextSession});
+    else this.close();
+
+    // Le MJ ne voit pas le voile : le repère est tout ce qui lui dit l'heure.
+    this.#syncBadge();
+
+    if (!game.user.isGM) return;
+
+    // Le MJ ne patiente pas, mais c'est lui qui porte l'heure aux autres et
+    // qui a la main sur les playlists. L'état est noté avant le moindre
+    // `await` : d'autres réglages rappellent ce même point par leur
+    // `onChange`, et un passage réentrant ne doit rien rejouer.
+    const changed = this.#waitingState !== waiting;
     this.#waitingState = waiting;
 
+    if (initial && waiting && enabled) {
+      ui.notifications.info(game.i18n.format("FQCOSM.waitingRoom.gmNotice", {
+        when: this.#formatDate(this.nextSession)
+      }));
+    }
+
+    await this.announceSession();
+    if (!changed) return;
+
     if (waiting) await this.startWaitingMusic();
+    // Se connecter alors que la séance a déjà commencé ne relance rien : un
+    // rechargement ne doit pas écraser ce que le MJ écoute.
     else if (!initial) await this.startSessionMusic();
   }
 
@@ -563,13 +575,8 @@ export class WaitingRoom {
    * @returns {object|null}
    */
   static #waitingPlaylist() {
-    try {
-      const id = game.settings.get(MODULE_ID, SETTINGS.waitingRoomPlaylist);
-      return id ? (game.playlists?.get(id) ?? null) : null;
-    } catch {
-      // Le réglage n'est posé qu'au `setup`.
-      return null;
-    }
+    const id = this.#setting(SETTINGS.waitingRoomPlaylist, "");
+    return id ? (game.playlists?.get(id) ?? null) : null;
   }
 
   /**
@@ -578,17 +585,20 @@ export class WaitingRoom {
    * @returns {void}
    */
   static disarmSessionStart() {
-    this.#disarmSessionStart();
-    if (this.#sessionWatch !== null) {
-      window.clearInterval(this.#sessionWatch);
-      this.#sessionWatch = null;
-    }
+    this.#clearBadge();
+    this.#clearSessionTimer();
+    window.clearInterval(this.#sessionWatch);
+    this.#sessionWatch = null;
     this.#armedFor = null;
     this.#waitingState = null;
   }
 
-  static #disarmSessionStart() {
-    if (this.#sessionTimer === null) return;
+  /**
+   * Oublie le seul minuteur, la veille restant en place.
+   *
+   * @returns {void}
+   */
+  static #clearSessionTimer() {
     window.clearTimeout(this.#sessionTimer);
     this.#sessionTimer = null;
   }
@@ -669,11 +679,7 @@ export class WaitingRoom {
     const countdown = this.#element?.querySelector(".fq-wr-countdown");
     if (!countdown || !this.#target) return;
 
-    const total = Math.max(0, Math.floor((this.#target.getTime() - Date.now()) / 1000));
-    const days = Math.floor(total / 86400);
-    const hours = Math.floor((total % 86400) / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const seconds = total % 60;
+    const {days, hours, minutes, seconds} = this.#split(this.#target);
 
     const units = [];
     if (days > 0) units.push([String(days), "days"]);
@@ -726,7 +732,7 @@ export class WaitingRoom {
 
       const avatar = document.createElement("img");
       avatar.className = "fq-wr-avatar";
-      avatar.src = user.avatar || DEFAULT_AVATAR;
+      avatar.src = user.avatar || CONST.DEFAULT_TOKEN;
       avatar.alt = "";
       const color = user.color?.css ?? user.color;
       if (color) avatar.style.borderColor = String(color);
@@ -797,7 +803,7 @@ export class WaitingRoom {
    * @returns {object|null}
    */
   static #fqCards(type) {
-    return [...(game.cards ?? [])].find(cards =>
+    return (game.cards ?? []).find(cards =>
       (cards.ownership?.[game.user.id] === 3)
       && (cards.system?.fq?.type === type)
       && (cards.system?.fq?.owner === game.user.id)) ?? null;
@@ -873,8 +879,7 @@ export class WaitingRoom {
    * @returns {Array<object>}
    */
   static #worldEntries() {
-    return [...(game.journal ?? [])]
-      .filter(entry => entry.visible && this.#isReadable(entry));
+    return (game.journal ?? []).filter(entry => entry.visible && this.#isReadable(entry));
   }
 
   /**
@@ -889,7 +894,7 @@ export class WaitingRoom {
    * @returns {boolean}
    */
   static #isReadable(entry) {
-    return [...(entry.pages ?? [])].some(page => page.visible);
+    return (entry.pages ?? []).some(page => page.visible);
   }
 
   /**
@@ -913,7 +918,7 @@ export class WaitingRoom {
    * @returns {Array<object>}
    */
   static #allJournalPacks() {
-    return [...(game.packs ?? [])].filter(pack => pack.documentName === "JournalEntry");
+    return (game.packs ?? []).filter(pack => pack.documentName === "JournalEntry");
   }
 
   /**
@@ -922,17 +927,13 @@ export class WaitingRoom {
    * @returns {Set<string>}
    */
   static #chosenPacks() {
-    try {
-      return new Set(game.settings.get(MODULE_ID, SETTINGS.notesPacks) ?? []);
-    } catch {
-      // Le réglage n'est posé qu'au `setup` : avant lui, rien n'est retenu.
-      return new Set();
-    }
+    return new Set(this.#setting(SETTINGS.notesPacks, []));
   }
 
   /**
-   * Déplie ou replie le panneau des notes. Les index des compendiums ne sont
-   * lus qu'à la première ouverture.
+   * Déplie ou replie le panneau des notes, qui est lui-même la mémoire de son
+   * état. Il se remplit à chaque ouverture : le cache de Foundry sert les
+   * index déjà lus, et le contenu suit les réglages du MJ.
    *
    * @returns {Promise<void>}
    */
@@ -940,9 +941,8 @@ export class WaitingRoom {
     const panel = this.#element?.querySelector(".fq-wr-notes");
     if (!panel) return;
 
-    this.#notesOpen = !this.#notesOpen;
-    panel.hidden = !this.#notesOpen;
-    if (this.#notesOpen) await this.#paintNotes(panel);
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) await this.#paintNotes(panel);
   }
 
   /**
@@ -968,14 +968,16 @@ export class WaitingRoom {
       });
     }
 
-    for (const pack of this.#journalPacks()) {
-      const index = await pack.getIndex();
-      const entries = [...index].map(entry => ({
+    // Les compendiums ne s'attendent pas les uns les autres.
+    const packs = this.#journalPacks();
+    const indexes = await Promise.all(packs.map(pack => pack.getIndex()));
+    packs.forEach((pack, rank) => {
+      const entries = indexes[rank].map(entry => ({
         name: entry.name,
         open: async () => (await pack.getDocument(entry._id))?.sheet?.render({force: true})
       }));
       if (entries.length) groups.push({title: pack.title, entries});
-    }
+    });
 
     // Le voile a pu se lever pendant la lecture des index.
     if (!this.#element?.contains(panel)) return;
@@ -1009,6 +1011,23 @@ export class WaitingRoom {
   }
 
   /**
+   * Le temps qui reste avant une heure, découpé.
+   *
+   * @param {Date} target - L'heure visée.
+   *
+   * @returns {{days: number, hours: number, minutes: number, seconds: number}}
+   */
+  static #split(target) {
+    const total = Math.max(0, Math.floor((target.getTime() - Date.now()) / 1000));
+    return {
+      days: Math.floor(total / 86400),
+      hours: Math.floor((total % 86400) / 3600),
+      minutes: Math.floor((total % 3600) / 60),
+      seconds: total % 60
+    };
+  }
+
+  /**
    * Met une date dans la langue de l'utilisateur, sans les secondes.
    *
    * @param {Date} date - La date à écrire.
@@ -1023,5 +1042,111 @@ export class WaitingRoom {
       hour: "2-digit",
       minute: "2-digit"
     });
+  }
+
+  /* -------------------------------------------- */
+  /*  Le repère du MJ                             */
+  /* -------------------------------------------- */
+
+  /**
+   * Pose ou retire le repère du MJ : l'heure de la séance dans un coin, en
+   * tout petit. Il ne retient rien et n'intercepte aucun clic — le MJ garde
+   * Foundry entier sous les doigts.
+   *
+   * @returns {void}
+   */
+  static #syncBadge() {
+    const wanted = Boolean(game.user?.isGM)
+      && this.isWaiting
+      && this.#setting(SETTINGS.gmCountdown, true);
+
+    if (!wanted) {
+      this.#clearBadge();
+      return;
+    }
+
+    if (!this.#badge) {
+      const badge = document.createElement("div");
+      badge.id = "fq-session-badge";
+      badge.className = "fq-session-badge";
+
+      const glyph = document.createElement("i");
+      glyph.className = "fa-solid fa-hourglass-half";
+      glyph.setAttribute("aria-hidden", "true");
+
+      const value = document.createElement("span");
+      value.className = "fq-session-value";
+
+      badge.append(glyph, value);
+      document.body.append(badge);
+
+      this.#badge = badge;
+      this.#badgeTicker = window.setInterval(() => this.#tickBadge(), 1000);
+    }
+
+    this.#paintBadge();
+  }
+
+  /**
+   * Retire le repère et la seconde qui le tenait.
+   *
+   * @returns {void}
+   */
+  static #clearBadge() {
+    window.clearInterval(this.#badgeTicker);
+    this.#badgeTicker = null;
+    this.#badge?.remove();
+    this.#badge = null;
+  }
+
+  /**
+   * Bat la seconde du repère, et rend la main au point de décision à l'heure
+   * dite : sans minuteur de musique, c'est lui qui s'aperçoit de l'échéance.
+   *
+   * @returns {void}
+   */
+  static #tickBadge() {
+    const next = this.nextSession;
+    if (next && ((next.getTime() - Date.now()) > 0)) {
+      this.#paintBadge();
+      return;
+    }
+    this.checkSession();
+  }
+
+  /**
+   * Écrit le temps qui reste dans le repère.
+   *
+   * @returns {void}
+   */
+  static #paintBadge() {
+    const next = this.nextSession;
+    if (!this.#badge || !next) return;
+
+    const value = this.#badge.querySelector(".fq-session-value");
+    if (value) value.textContent = this.#compact(next);
+    this.#badge.title = game.i18n.format("FQCOSM.waitingRoom.gmBadge", {
+      when: this.#formatDate(next)
+    });
+  }
+
+  /**
+   * Le temps restant en quelques caractères : les jours tant qu'il en reste,
+   * les secondes dès que la séance est dans l'heure.
+   *
+   * @param {Date} target - L'heure visée.
+   *
+   * @returns {string}
+   */
+  static #compact(target) {
+    const {days, hours, minutes, seconds} = this.#split(target);
+    const pad = number => String(number).padStart(2, "0");
+
+    if (days > 0) {
+      const unit = game.i18n.localize("FQCOSM.waitingRoom.badgeDays");
+      return `${days}${unit} ${pad(hours)}:${pad(minutes)}`;
+    }
+    if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+    return `${pad(minutes)}:${pad(seconds)}`;
   }
 }

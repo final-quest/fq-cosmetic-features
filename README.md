@@ -66,6 +66,13 @@ Le MJ la leur annonce donc par un réglage du monde, dès que sa veille voit
 l'heure bouger. Chez eux, le voile revient avec le bon compte à rebours si la
 séance est repoussée, et se lève si elle est désormais passée.
 
+Tout passe par un seul point de décision, `checkSession()`, où mènent la
+connexion, la fermeture de la fenêtre de configuration du monde, la veille,
+l'échéance du minuteur, l'ouverture de la porte et le moindre réglage qui
+change. Le voile, le repère du MJ et l'ambiance s'y décident ensemble, dans un
+sens comme dans l'autre : éteindre la salle d'attente lève le voile, la
+rallumer le repose chez qui patiente encore.
+
 ### Ouvrir la porte en avance
 
 Tout le monde est là à 20 h 45 pour une séance à 21 h ? Le MJ lève le voile chez
@@ -87,6 +94,20 @@ game.modules.get("fq-cosmetic-features").api.waitingRoom.show();
 // puis, pour en sortir
 game.modules.get("fq-cosmetic-features").api.waitingRoom.close();
 ```
+
+### Le repère du MJ
+
+Le MJ n'est jamais retenu : il n'a donc pas de compte à rebours sous les
+yeux. Le réglage **Montrer au MJ le temps qui reste** en pose un dans le coin
+inférieur gauche de son écran, en tout petit — une icône, quelques chiffres.
+
+Il n'intercepte aucun clic (`pointer-events: none`) : Foundry reste entier
+dessous. Il s'efface de lui-même à l'heure dite, dès que la porte est
+ouverte en avance, ou si le MJ éteint le réglage.
+
+C'est aussi un filet : quand la musique de séance est coupée, aucun minuteur
+n'attend l'heure, et c'est la seconde du repère qui s'aperçoit de
+l'échéance.
 
 ## Musique de début de séance
 
@@ -125,7 +146,8 @@ la scène prend la main ; l'heure recule, l'attente la reprend.
 
 Rien ne bouge tant qu'aucune playlist n'est choisie, ni quand la séance est
 déplacée vers une date passée. Ce réglage est indépendant de la musique de
-séance : couper l'une ne désarme pas l'autre.
+séance : couper l'une ne désarme pas l'autre. En changer en pleine attente se
+fait entendre aussitôt : la nouvelle playlist prend la place de l'ancienne.
 Le point est fait à la connexion, à la fermeture de la fenêtre de
 configuration du monde — le premier moment où le client du MJ connaît la
 nouvelle heure — et toutes les trente secondes en filet. À chaque passage de
@@ -144,7 +166,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 120 vérifications
+npm test        # Vitest — 132 vérifications
 npm run lint    # ESLint
 ```
 

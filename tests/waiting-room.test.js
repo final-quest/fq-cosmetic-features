@@ -16,50 +16,50 @@ afterEach(() => {
 });
 
 describe("qui patiente à la connexion", () => {
-  it("retient le joueur quand la séance est à venir", () => {
+  it("retient le joueur quand la séance est à venir", async () => {
     start({ nextSession: inMinutes(45) });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(true);
     expect(document.getElementById("fq-waiting-room")).not.toBeNull();
   });
 
-  it("ne retient jamais le MJ, mais le prévient que ses joueurs le sont", () => {
+  it("ne retient jamais le MJ, mais le prévient que ses joueurs le sont", async () => {
     const world = start({ nextSession: inMinutes(45), isGM: true });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(false);
     expect(world.notifications).toHaveLength(1);
     expect(world.notifications[0].message).toContain("FQCOSM.waitingRoom.gmNotice");
   });
 
-  it("ne retient personne une fois l'heure passée", () => {
+  it("ne retient personne une fois l'heure passée", async () => {
     start({ nextSession: inMinutes(-1) });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(false);
   });
 
-  it("ne retient personne sans séance programmée", () => {
+  it("ne retient personne sans séance programmée", async () => {
     start({ nextSession: null });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(false);
   });
 
-  it("ne retient personne sur une date illisible", () => {
+  it("ne retient personne sur une date illisible", async () => {
     start({ nextSession: "un soir, peut-être" });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(false);
   });
 
   it("ne retient personne quand le réglage est éteint", async () => {
     start({ nextSession: inMinutes(45) });
     await game.settings.set("fq-cosmetic-features", SETTINGS.waitingRoom, false);
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(false);
   });
 
   it("ne retient personne quand la porte est déjà ouverte pour cette séance", async () => {
     start({ nextSession: inMinutes(45) });
     await game.settings.set("fq-cosmetic-features", SETTINGS.doorOpenedFor, game.world.nextSession);
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(false);
   });
 
@@ -69,7 +69,7 @@ describe("qui patiente à la connexion", () => {
 
     // Le MJ programme la séance suivante : l'ouverture précédente se périme.
     game.world.nextSession = inMinutes(10080).toISOString();
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(true);
   });
 });
@@ -91,7 +91,7 @@ describe("ouvrir la porte", () => {
 
   it("lève le voile de ceux qui patientaient", async () => {
     start({ nextSession: inMinutes(45) });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(WaitingRoom.isOpen).toBe(true);
 
     game.user.isGM = true;

@@ -308,11 +308,29 @@ describe("l'ambiance de la salle d'attente", () => {
     expect(world.played).toEqual([]);
   });
 
+  it("changer de playlist en pleine attente la lance aussitôt", async () => {
+    const world = start({
+      playlists: [{ id: "attente", name: "Avant" }, { id: "taverne", playing: true }],
+    });
+    await WaitingRoom.checkSession({ initial: true });
+    world.played.length = 0;
+
+    await choose("attente");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(world.played).toEqual([{ stopped: "taverne" }, { playlist: "attente" }]);
+  });
+
   it("ne revient pas à l'attente pour une séance déplacée dans le passé", async () => {
     const world = start({
       playlists: [{ id: "attente", name: "Avant" }, { id: "taverne", playing: true }],
     });
+    // Choisir la playlist en pleine attente la lance aussitôt : ce n'est pas
+    // ce que ce test observe. Le réglage n'attend pas la musique, d'où le
+    // temps laissé aux promesses avant d'oublier ce qui a joué.
     await choose("attente");
+    await vi.advanceTimersByTimeAsync(0);
+    world.played.length = 0;
     WaitingRoom.armSessionStart();
 
     game.world.nextSession = new Date(Date.now() - 60000).toISOString();

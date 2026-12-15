@@ -12,6 +12,7 @@ describe("harnais vitest (smoke)", () => {
       waitingRoom: "waitingRoom",
       waitingRoomAccess: "waitingRoomAccess",
       sessionMusic: "sessionMusic",
+      gmCountdown: "gmCountdown",
       notesPacks: "notesPacks",
       waitingRoomPlaylist: "waitingRoomPlaylist",
       doorOpenedFor: "doorOpenedFor",

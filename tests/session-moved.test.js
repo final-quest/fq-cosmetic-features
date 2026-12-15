@@ -34,7 +34,7 @@ describe("la séance déplacée, chez un joueur déjà connecté", () => {
   it("remet le voile quand elle repart vers le futur", async () => {
     // Séance passée au chargement : rien ne s'affiche.
     start({ isGM: false, nextSession: new Date(Date.now() - 60000) });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(veil()).toBeNull();
 
     await announce(inMinutes(45));
@@ -45,7 +45,7 @@ describe("la séance déplacée, chez un joueur déjà connecté", () => {
     // Le serveur ne répond qu'au MJ : chez le joueur, game.world garde l'heure
     // de son chargement. C'est l'annonce qui fait foi.
     start({ isGM: false, nextSession: inMinutes(30) });
-    WaitingRoom.autoShow();
+    await WaitingRoom.checkSession({ initial: true });
     expect(countdown()).toEqual(["30", "00"]);
 
     await announce(inMinutes(45));
@@ -70,6 +70,9 @@ describe("la séance déplacée, chez un joueur déjà connecté", () => {
     await game.settings.set(MODULE_ID, SETTINGS.doorOpenedFor, later.toISOString());
 
     await announce(later);
+    // La porte s'ouvre sur un voile déjà posé : sa sortie est fondue, et jsdom
+    // ne joue pas la transition qui le retirerait.
+    await vi.advanceTimersByTimeAsync(2000);
     expect(veil()).toBeNull();
   });
 
