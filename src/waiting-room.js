@@ -439,9 +439,19 @@ export class WaitingRoom {
   }
 
   /**
-   * Lance la musique de la scène active, par le même chemin que Foundry quand
-   * une scène est activée : le son désigné s'il y en a un, la playlist entière
-   * sinon. Sans scène active, sans playlist, ou chez un joueur, ne fait rien.
+   * Lance la musique de la scène active : le son qu'elle désigne s'il y en a
+   * un, sa playlist entière sinon. Sans scène active, sans playlist, ou chez un
+   * joueur, ne fait rien.
+   *
+   * Le son désigné est lancé PAR SA PLAYLIST, et non par une écriture directe
+   * sur le son. Chez un client dont l'audio dort encore — personne n'a touché
+   * sa page depuis le chargement — la mise à jour d'un son de playlist le fait
+   * tenter de se créer séance tenante, ce que Foundry refuse en levant une
+   * erreur, qui interrompt au passage le traitement de la mise à jour reçue.
+   * La playlist, elle, ne synchronise ses sons qu'une fois l'audio déverrouillé
+   * (cf. `Playlist#_onUpdate`) : la musique attend alors le premier geste de ce
+   * client au lieu de lui coûter une erreur. Foundry ne désignant un son que
+   * dans la playlist de la scène, l'un ne va jamais sans l'autre.
    *
    * @returns {Promise<void>}
    */
@@ -463,7 +473,7 @@ export class WaitingRoom {
     // relancer aussitôt ne ferait qu'un hoquet.
     await this.#stopOtherMusic(playlist);
 
-    if (playlistSound) await playlistSound.update({playing: true});
+    if (playlistSound) await playlist.playSound(playlistSound);
     else await playlist.playAll();
   }
 
