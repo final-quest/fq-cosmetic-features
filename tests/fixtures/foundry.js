@@ -150,11 +150,18 @@ export function installFoundry({
   const values = new Map();
 
   // La scène active et son audio, dans les trois cas que le code distingue :
-  // un son désigné, une playlist entière, ou rien à jouer.
+  // un son désigné, une playlist entière, ou rien à jouer. Le son désigné note
+  // à part l'écriture directe dont il est la cible, pour que les deux chemins
+  // qui le lancent se distinguent dans le journal.
+  const designated = { update: async () => played.push({ soundUpdate: true }) };
   const scenes = {
     sound: {
-      playlist: { id: "pl", playAll: async () => played.push({ playlist: true }) },
-      playlistSound: { update: async (data) => played.push({ sound: true, ...data }) },
+      playlist: {
+        id: "pl",
+        playAll: async () => played.push({ playlist: true }),
+        playSound: async (sound) => played.push({ sound: sound === designated, playing: true }),
+      },
+      playlistSound: designated,
     },
     playlist: {
       playlist: { id: "pl", playAll: async () => played.push({ playlist: true }) },

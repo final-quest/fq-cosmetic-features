@@ -46,6 +46,16 @@ describe("à l'heure de la séance", () => {
     expect(world.played).toEqual([{ sound: true, playing: true }]);
   });
 
+  it("lance ce son par sa playlist, jamais en écrivant sur le son", async () => {
+    const world = start({ sceneAudio: "sound" });
+    WaitingRoom.armSessionStart();
+    await reachSessionTime();
+
+    // Écrire sur le son casse les clients dont l'audio dort encore : Foundry
+    // ne garde la synchronisation que du côté playlist.
+    expect(world.played).not.toContainEqual({ soundUpdate: true });
+  });
+
   it("joue la playlist entière quand aucun son n'est désigné", async () => {
     const world = start({ sceneAudio: "playlist" });
     WaitingRoom.armSessionStart();
