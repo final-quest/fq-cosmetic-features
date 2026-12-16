@@ -50,6 +50,12 @@ export class WaitingRoom {
   /** Tous les combien le MJ relit l'heure de la séance. @type {number} */
   static #WATCH_INTERVAL = 30000;
 
+  /** Le volume de la musique quand Foundry n'en dit rien. @type {number} */
+  static #DEFAULT_VOLUME = 0.5;
+
+  /** Le volume d'avant la coupure, pour le rétablir. @type {number} */
+  static #mutedFrom = this.#DEFAULT_VOLUME;
+
   /**
    * Le voile est-il à l'écran ?
    *
@@ -166,6 +172,18 @@ export class WaitingRoom {
       onChange: () => WaitingRoom.checkSession()
     });
 
+    game.settings.register(MODULE_ID, SETTINGS.nowPlaying, {
+      scope: "world",
+      config: true,
+      type: Boolean,
+      default: true,
+      name: "FQCOSM.settings.nowPlaying.name",
+      hint: "FQCOSM.settings.nowPlaying.hint",
+      // Le lecteur paraît et s'efface sans toucher au reste du voile : il
+      // suffit de le repeindre.
+      onChange: () => WaitingRoom.refreshNowPlaying()
+    });
+
     game.settings.register(MODULE_ID, SETTINGS.announcedSession, {
       scope: "world",
       config: false,
@@ -208,6 +226,7 @@ export class WaitingRoom {
     this.#paintCountdown();
     this.#paintGuests();
     this.#paintActions();
+    this.#paintNowPlaying();
   }
 
   /**
@@ -226,6 +245,23 @@ export class WaitingRoom {
     for (const hook of ["userConnected", "updateUser"]) {
       this.#hooks.push([hook, Hooks.on(hook, () => this.#paintGuests())]);
     }
+
+    // Le lecteur suit lui aussi : qu'un son démarre, s'arrête ou laisse la
+    // place au suivant, c'est une mise à jour de document, que le serveur
+    // porte à chaque client. Rien à interroger, rien à sonder.
+    for (const hook of ["updatePlaylist", "deletePlaylist",
+      "createPlaylistSound", "updatePlaylistSound", "deletePlaylistSound"]) {
+      this.#hooks.push([hook, Hooks.on(hook, () => this.#paintNowPlaying())]);
+    }
+
+    // Le volume est celui de Foundry : changé ailleurs, le curseur suit.
+    this.#hooks.push(["globalPlaylistVolumeChanged",
+      Hooks.on("globalPlaylistVolumeChanged", () => this.#paintVolume())]);
+
+    // Un navigateur ne joue rien avant un premier geste de l'utilisateur. Tant
+    // qu'il se tait, le lecteur le dit plutôt que de laisser croire au silence
+    // de la table ; au premier clic, il se repeint.
+    game.audio?.unlock?.then(() => this.#paintNowPlaying());
 
     // Le voile arrête les clics, mais pas les raccourcis clavier de Foundry,
     // qui ouvriraient des fenêtres derrière lui. On les retient en amont de
@@ -636,12 +672,44 @@ export class WaitingRoom {
                 <nav class="fq-wr-actions"></nav>
                 <section class="fq-wr-notes" hidden></section>
                 <footer class="fq-wr-footer"></footer>
-            </section>`;
+            </section>
+            <aside class="fq-wr-music" hidden>
+                <div class="fq-wr-music-row">
+                    <span class="fq-wr-music-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="fq-wr-music-now">
+                        <span class="fq-wr-music-track"></span>
+                        <span class="fq-wr-music-source"></span>
+                    </span>
+                </div>
+                <div class="fq-wr-music-progress" hidden>
+                    <div class="fq-wr-music-elapsed"></div>
+                </div>
+                <div class="fq-wr-music-sound">
+                    <button type="button" class="fq-wr-music-mute">
+                        <i class="fa-solid fa-volume-high" aria-hidden="true"></i>
+                    </button>
+                    <input type="range" class="fq-wr-music-volume" min="0" max="1" step="0.05">
+                </div>
+            </aside>`;
 
     element.querySelector(".fq-wr-title").textContent = game.world?.title ?? "";
     element.querySelector(".fq-wr-lead").textContent = game.i18n.localize("FQCOSM.waitingRoom.lead");
     element.querySelector(".fq-wr-table-label").textContent = game.i18n.localize("FQCOSM.waitingRoom.table");
     element.querySelector(".fq-wr-footer").textContent = game.i18n.localize("FQCOSM.waitingRoom.footer");
+
+    // Le lecteur : le voile cache le répertoire des playlists, et le joueur n'y
+    // aurait de toute façon pas la main. Ces deux commandes-ci ne valent que
+    // pour son casque — le réglage de volume de Foundry est propre à chaque
+    // client, et la table n'en entend rien.
+    const music = element.querySelector(".fq-wr-music");
+    music.setAttribute("aria-label", game.i18n.localize("FQCOSM.waitingRoom.nowPlaying"));
+
+    const volume = element.querySelector(".fq-wr-music-volume");
+    volume.setAttribute("aria-label", game.i18n.localize("FQCOSM.waitingRoom.volume"));
+    volume.addEventListener("input", event => this.#setMusicVolume(event.target.value));
+
+    element.querySelector(".fq-wr-music-mute")
+      .addEventListener("click", () => this.#toggleMute());
 
     // Le décor de la page de connexion, repris derrière le voile.
     const background = game.world?.background;
@@ -649,10 +717,26 @@ export class WaitingRoom {
       const src = /^https?:\/\//.test(background)
         ? background
         : foundry.utils.getRoute(background);
-      element.querySelector(".fq-wr-backdrop").style.backgroundImage = `url("${encodeURI(src)}")`;
+      element.querySelector(".fq-wr-backdrop").style.backgroundImage = `url("${this.#encodePath(src)}")`;
     }
 
     return element;
+  }
+
+  /**
+   * Prépare un chemin pour une url() CSS, sans l'échapper deux fois.
+   *
+   * Foundry rend déjà échappés les chemins de son sélecteur de fichiers : une
+   * image nommée « Monde de Eizh.jpg » y arrive en « Monde%20de%20Eizh.jpg ».
+   * La repasser à encodeURI donnerait « %2520 », et le serveur refuserait la
+   * requête. On ne touche donc qu'aux chemins encore bruts.
+   *
+   * @param {string} path - Le chemin tel que le monde le donne.
+   *
+   * @returns {string}
+   */
+  static #encodePath(path) {
+    return /%[0-9A-Fa-f]{2}/.test(path) ? path : encodeURI(path);
   }
 
   /**
@@ -667,6 +751,7 @@ export class WaitingRoom {
       return;
     }
     this.#paintCountdown();
+    this.#paintProgress();
   }
 
   /**
@@ -947,8 +1032,8 @@ export class WaitingRoom {
 
   /**
    * Remplit le panneau : les entrées du monde d'abord, puis chaque compendium
-   * sous son propre titre. Chaque entrée ouvre sa fiche, qui s'affiche par-
-   * dessus le voile.
+   * sous son propre titre, et dans chacun les dossiers tels que le MJ les a
+   * rangés. Chaque entrée ouvre sa fiche, qui s'affiche par-dessus le voile.
    *
    * @param {HTMLElement} panel - Le panneau à remplir.
    *
@@ -963,6 +1048,7 @@ export class WaitingRoom {
         title: game.i18n.localize("FQCOSM.waitingRoom.notesWorld"),
         entries: worldEntries.map(entry => ({
           name: entry.name,
+          path: this.#folderPath(entry.folder),
           open: () => entry.sheet?.render({force: true})
         }))
       });
@@ -974,6 +1060,9 @@ export class WaitingRoom {
     packs.forEach((pack, rank) => {
       const entries = indexes[rank].map(entry => ({
         name: entry.name,
+        // L'index ne retient du dossier que son identifiant ; les dossiers
+        // eux-mêmes sont arrivés avec le monde, et n'ont rien à attendre.
+        path: this.#folderPath(entry.folder, id => pack.folders?.get?.(id)),
         open: async () => (await pack.getDocument(entry._id))?.sheet?.render({force: true})
       }));
       if (entries.length) groups.push({title: pack.title, entries});
@@ -990,24 +1079,275 @@ export class WaitingRoom {
       heading.className = "fq-wr-notes-title";
       heading.textContent = group.title;
 
-      const list = document.createElement("ul");
-      list.className = "fq-wr-notes-list";
-      list.append(...group.entries
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map(entry => {
-          const item = document.createElement("li");
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "fq-wr-note";
-          button.textContent = entry.name;
-          button.addEventListener("click", entry.open);
-          item.append(button);
-          return item;
-        }));
-
-      section.append(heading, list);
+      section.append(heading, this.#notesBranch(this.#notesTree(group.entries)));
       return section;
     }));
+  }
+
+  /**
+   * Le chemin de dossiers d'une entrée, de la racine jusqu'à elle.
+   *
+   * Foundry parle ici deux langues : une entrée du monde tient son dossier en
+   * document, l'index d'un compendium n'en garde que l'identifiant. On accepte
+   * l'une comme l'autre, et `resolve` traduit les identifiants.
+   *
+   * @param {object|string|null} folder    - Le dossier de l'entrée, ou son identifiant.
+   * @param {Function}           [resolve] - De quoi retrouver un dossier par son identifiant.
+   *
+   * @returns {Array<{id: string, name: string}>}
+   */
+  static #folderPath(folder, resolve = () => null) {
+    const path = [];
+    const seen = new Set();
+    let current = typeof folder === "string" ? resolve(folder) : folder;
+
+    // Un dossier mal rangé pourrait se tenir pour son propre aïeul : on ne
+    // repasse jamais deux fois au même endroit.
+    while (current?.id && !seen.has(current.id)) {
+      seen.add(current.id);
+      path.unshift({id: current.id, name: current.name ?? ""});
+      current = typeof current.folder === "string" ? resolve(current.folder) : current.folder;
+    }
+
+    return path;
+  }
+
+  /**
+   * Range des entrées dans l'arbre de leurs dossiers : chaque nœud garde ses
+   * sous-dossiers par identifiant, et les entrées qui s'arrêtent là. Deux
+   * dossiers de même nom restent donc deux dossiers.
+   *
+   * @param {Array<object>} entries - Les entrées, chacune avec son chemin.
+   *
+   * @returns {{name: string, folders: Map<string, object>, entries: Array<object>}}
+   */
+  static #notesTree(entries) {
+    const root = {name: "", folders: new Map(), entries: []};
+
+    for (const entry of entries) {
+      const node = entry.path.reduce((parent, folder) => {
+        if (!parent.folders.has(folder.id)) {
+          parent.folders.set(folder.id, {name: folder.name, folders: new Map(), entries: []});
+        }
+        return parent.folders.get(folder.id);
+      }, root);
+      node.entries.push(entry);
+    }
+
+    return root;
+  }
+
+  /**
+   * Une branche de l'arbre : ses dossiers d'abord, comme dans le répertoire de
+   * Foundry, puis ses entrées, les uns et les autres par ordre alphabétique.
+   * Un dossier est un `<details>` ouvert : il se replie d'un clic, et le
+   * panneau n'a rien à retenir de cet état.
+   *
+   * @param {object} node - Le nœud à écrire.
+   *
+   * @returns {HTMLUListElement}
+   */
+  static #notesBranch(node) {
+    const list = document.createElement("ul");
+    list.className = "fq-wr-notes-list";
+    const byName = (a, b) => a.name.localeCompare(b.name);
+
+    list.append(...[...node.folders.values()].sort(byName).map(folder => {
+      const item = document.createElement("li");
+      item.className = "fq-wr-folder";
+
+      const box = document.createElement("details");
+      box.open = true;
+
+      const summary = document.createElement("summary");
+      summary.className = "fq-wr-folder-name";
+      summary.textContent = folder.name;
+
+      box.append(summary, this.#notesBranch(folder));
+      item.append(box);
+      return item;
+    }));
+
+    list.append(...[...node.entries].sort(byName).map(entry => {
+      const item = document.createElement("li");
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "fq-wr-note";
+      button.textContent = entry.name;
+      button.addEventListener("click", entry.open);
+
+      item.append(button);
+      return item;
+    }));
+
+    return list;
+  }
+
+  /* -------------------------------------------- */
+  /*  Ce que la table écoute                      */
+  /* -------------------------------------------- */
+
+  /**
+   * Repeint le lecteur, s'il est à l'écran. Appelée quand le MJ bascule le
+   * réglage en pleine attente.
+   *
+   * @returns {void}
+   */
+  static refreshNowPlaying() {
+    this.#paintNowPlaying();
+  }
+
+  /**
+   * Repeint le lecteur : le titre en cours, d'où il vient, et l'état du son.
+   * Rien ne joue, ou le MJ n'en veut pas : la bande s'efface, sans laisser de
+   * gouttière derrière elle.
+   *
+   * @returns {void}
+   */
+  static #paintNowPlaying() {
+    const music = this.#element?.querySelector(".fq-wr-music");
+    if (!music) return;
+
+    const current = this.#setting(SETTINGS.nowPlaying, true) ? this.#playingSound() : null;
+    music.hidden = !current;
+    if (!current) return;
+
+    music.querySelector(".fq-wr-music-track").textContent = current.sound.name ?? "";
+
+    // Le navigateur attend un geste avant de jouer quoi que ce soit : le
+    // joueur n'entend rien, et doit savoir que cela ne vient pas de la table.
+    const locked = Boolean(game.audio?.locked);
+    music.querySelector(".fq-wr-music-source").textContent = locked
+      ? game.i18n.localize("FQCOSM.waitingRoom.audioLocked")
+      : (current.playlist.name ?? "");
+
+    this.#paintVolume();
+    this.#paintProgress();
+  }
+
+  /**
+   * Écrit l'état du son dans le lecteur : le curseur à sa place, l'icône selon
+   * que le joueur s'entend ou non, et les barres figées quand il n'y a rien à
+   * entendre.
+   *
+   * @returns {void}
+   */
+  static #paintVolume() {
+    const music = this.#element?.querySelector(".fq-wr-music");
+    if (!music) return;
+
+    const volume = this.#musicVolume;
+    const silent = (volume <= 0) || Boolean(game.audio?.locked);
+
+    const slider = music.querySelector(".fq-wr-music-volume");
+    if (slider) slider.value = String(volume);
+
+    const button = music.querySelector(".fq-wr-music-mute");
+    if (button) {
+      const label = game.i18n.localize(volume > 0
+        ? "FQCOSM.waitingRoom.mute"
+        : "FQCOSM.waitingRoom.unmute");
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.querySelector("i").className = volume > 0
+        ? "fa-solid fa-volume-high"
+        : "fa-solid fa-volume-xmark";
+    }
+
+    music.classList.toggle("fq-wr-music-silent", silent);
+  }
+
+  /**
+   * Avance la ligne du temps écoulé. La durée d'un son n'est connue qu'une fois
+   * chargé, et le temps courant n'existe que pendant la lecture : tant que l'un
+   * des deux manque, la ligne reste absente plutôt que figée à zéro.
+   *
+   * @returns {void}
+   */
+  static #paintProgress() {
+    const music = this.#element?.querySelector(".fq-wr-music");
+    if (!music || music.hidden) return;
+
+    const line = music.querySelector(".fq-wr-music-progress");
+    const elapsed = music.querySelector(".fq-wr-music-elapsed");
+    if (!line || !elapsed) return;
+
+    const sound = this.#playingSound()?.sound?.sound;
+    const duration = sound?.duration;
+    const time = sound?.currentTime;
+    const known = Number.isFinite(duration) && (duration > 0) && Number.isFinite(time);
+
+    line.hidden = !known;
+    elapsed.style.width = known ? `${Math.min(100, (time / duration) * 100)}%` : "0%";
+  }
+
+  /**
+   * Le son qui joue en ce moment, et la playlist dont il vient. L'ambiance de
+   * l'attente passe devant : c'est elle que le voile accompagne, même si le MJ
+   * laisse autre chose tourner à côté.
+   *
+   * @returns {{playlist: object, sound: object}|null}
+   */
+  static #playingSound() {
+    const waiting = this.#waitingPlaylist();
+    const playlists = [...(game.playlists ?? [])]
+      .sort((a, b) => Number(b.id === waiting?.id) - Number(a.id === waiting?.id));
+
+    for (const playlist of playlists) {
+      const sound = (playlist.sounds ?? []).find(entry => entry.playing);
+      if (sound) return {playlist, sound};
+    }
+    return null;
+  }
+
+  /**
+   * Le volume de la musique sur ce client. C'est le réglage de Foundry
+   * lui-même, de portée client : le joueur règle son casque, pas la table.
+   *
+   * @returns {number}
+   */
+  static get #musicVolume() {
+    try {
+      return game.settings.get("core", "globalPlaylistVolume") ?? this.#DEFAULT_VOLUME;
+    } catch {
+      return this.#DEFAULT_VOLUME;
+    }
+  }
+
+  /**
+   * Règle le volume de la musique sur ce client.
+   *
+   * @param {number|string} value - La valeur du curseur, entre 0 et 1.
+   *
+   * @returns {Promise<void>}
+   */
+  static async #setMusicVolume(value) {
+    const volume = Math.min(1, Math.max(0, Number(value) || 0));
+    try {
+      await game.settings.set("core", "globalPlaylistVolume", volume);
+    } catch {
+      // Le réglage de Foundry n'existe pas : rien à régler, rien à signaler.
+    }
+    // Filet : Foundry émet bien son hook, mais le curseur ne doit pas dépendre
+    // de lui pour refléter le geste qui vient d'être fait.
+    this.#paintVolume();
+  }
+
+  /**
+   * Coupe le son, ou le rétablit où il était. Une coupure n'efface pas le
+   * volume choisi : le bouton le rend tel quel.
+   *
+   * @returns {Promise<void>}
+   */
+  static async #toggleMute() {
+    const volume = this.#musicVolume;
+    if (volume > 0) {
+      this.#mutedFrom = volume;
+      await this.#setMusicVolume(0);
+      return;
+    }
+    await this.#setMusicVolume(this.#mutedFrom || this.#DEFAULT_VOLUME);
   }
 
   /**

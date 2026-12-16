@@ -51,6 +51,25 @@ describe("sans décor", () => {
   });
 });
 
+describe("un décor au nom à espaces", () => {
+  const backdrop = () => veil().querySelector(".fq-wr-backdrop").style.backgroundImage;
+
+  it("laisse tel quel le chemin que Foundry a déjà échappé", () => {
+    installFoundry({ nextSession: inMinutes(45), background: "worlds/eizh/Monde%20de%20Eizh.jpg" });
+    WaitingRoom.registerSettings();
+    WaitingRoom.show();
+    expect(backdrop()).toContain("/worlds/eizh/Monde%20de%20Eizh.jpg");
+    expect(backdrop()).not.toContain("%2520");
+  });
+
+  it("échappe le chemin resté brut", () => {
+    installFoundry({ nextSession: inMinutes(45), background: "worlds/eizh/Monde de Eizh.jpg" });
+    WaitingRoom.registerSettings();
+    WaitingRoom.show();
+    expect(backdrop()).toContain("/worlds/eizh/Monde%20de%20Eizh.jpg");
+  });
+});
+
 describe("la table", () => {
   beforeEach(() => {
     installFoundry({ nextSession: inMinutes(45) });

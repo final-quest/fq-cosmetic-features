@@ -36,6 +36,13 @@ alors que l'essentiel des notes d'une campagne vit en compendium.
 Retenir un compendium n'ouvre rien de force : ses propres permissions décident
 ensuite de ce que chaque joueur y voit, et un compendium fermé aux joueurs le
 reste.
+
+Le panneau reprend enfin **les dossiers** tels qu'ils sont rangés, dans le monde
+comme dans un compendium : une entrée au fond d'un sous-dossier s'y retrouve au
+même endroit, et chaque dossier se replie d'un clic. Les dossiers passent avant
+les entrées, comme dans le répertoire de Foundry, et les uns comme les autres se
+lisent par ordre alphabétique.
+
 La bibliothèque est celle de [fq-card-engine](https://github.com/final-quest/fq-card-engine) :
 le document `Cards` dont `system.fq` porte le type `SPELLBOOK` et désigne ce
 joueur. Ce module n'en dépend pas — il reconnaît le document à ces marques et
@@ -157,6 +164,55 @@ Une exception volontaire : se connecter pendant une séance déjà commencée ne
 relance pas la musique de la scène. Un simple rechargement ne doit pas
 écraser ce que le MJ a mis.
 
+### Ce que la table écoute
+
+Une petite fenêtre se pose dans le coin inférieur droit de l'écran, à l'écart du
+panneau d'attente, et annonce ce qui joue : le titre en cours, la playlist dont
+il vient, et une fine ligne du temps écoulé. Elle ne paraît que s'il y a quelque
+chose à entendre et s'efface dès que le dernier son s'arrête — pas de fenêtre
+vide dans le coin. Elle part avec le voile, dont elle est un enfant.
+
+Le joueur n'a pas la main sur les playlists du monde, et le voile lui cache de
+toute façon le répertoire. Deux commandes lui restent, qui ne valent que pour
+son casque : un curseur de volume sous la ligne du temps, et un bouton qui coupe
+le son puis le rétablit là où il était. C'est le réglage de volume de Foundry
+lui-même, de portée client — la table n'en entend rien.
+
+Rien n'est sondé à intervalle : qu'un son démarre, s'arrête ou laisse la place
+au suivant, c'est une mise à jour de document que le serveur porte à chaque
+client, et le lecteur se repeint dessus. La ligne du temps, elle, avance avec la
+seconde qui bat déjà pour le décompte, et reste absente tant que la durée du son
+n'est pas connue — plutôt que figée à zéro.
+
+Un navigateur ne joue rien avant un premier geste de son utilisateur. Tant que
+le sien se tait, la bande le dit — *Cliquez pour activer le son* — plutôt que de
+laisser croire au silence de la table ; au premier clic, elle se repeint.
+
+L'ambiance de l'attente passe devant : c'est elle que le voile accompagne, même
+si le MJ laisse une autre playlist tourner à côté.
+
+Réglage : **Montrer la musique en cours pendant l'attente**, actif par défaut.
+
+## Décompte pour OBS, hors de Foundry
+
+`tools/obs-countdown.html` est une page à part — rien ne la charge dans
+Foundry. Elle reprend le décompte de la salle d'attente pour une source
+navigateur d'OBS, posée par-dessus la caméra : elle couvre l'image tant que
+l'heure n'est pas venue, puis s'efface en fondu et rend l'écran à la caméra.
+De quoi montrer un minuteur dans un salon vocal Discord, par la caméra
+virtuelle d'OBS, sans rien toucher à l'heure dite.
+
+L'heure se donne dans l'URL de la source, avec le reste des réglages :
+
+```
+file:///…/tools/obs-countdown.html?weekly=4:21:00&title=Les%20Chroniques%20d'Eizh
+file:///…/tools/obs-countdown.html?at=2026-12-20T21:00&bg=C:/images/porte.webp
+```
+
+`at` pour une date, `weekly` pour un rendez-vous hebdomadaire — jour de 0
+(dimanche) à 6, puis l'heure —, dont la prochaine occurrence est retrouvée
+d'elle-même. Les autres paramètres sont décrits en tête du fichier.
+
 ## Compatibilité
 
 Foundry VTT v14. Aucune dépendance : le module ne suppose ni système de jeu ni
@@ -166,7 +222,7 @@ autre module.
 
 ```
 npm install
-npm test        # Vitest — 132 vérifications
+npm test        # Vitest — 153 vérifications
 npm run lint    # ESLint
 ```
 

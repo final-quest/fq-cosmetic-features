@@ -322,6 +322,210 @@
     background: rgb(201 168 106 / 15%);
 }
 
+/* Les dossiers, repris tels que le MJ les a rangés. Un <details> ouvert : le
+   triangle natif dit qu'on peut replier, et le filet à gauche tient la
+   descendance ensemble, aussi profonde soit-elle. */
+.fq-wr-folder-name {
+    padding: 0.2rem 0.4rem;
+    font-size: 0.78rem;
+    letter-spacing: 0.03em;
+    opacity: 0.72;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.fq-wr-folder-name:hover,
+.fq-wr-folder-name:focus-visible {
+    background: rgb(201 168 106 / 10%);
+    opacity: 0.95;
+}
+
+.fq-wr-folder .fq-wr-notes-list {
+    margin-left: 0.45rem;
+    padding-left: 0.5rem;
+    border-left: 1px solid rgb(201 168 106 / 16%);
+}
+
+/* -------------------------------------------- */
+/*  Lecteur : ce que la table écoute            */
+/* -------------------------------------------- */
+
+/* Une fenêtre à part, dans le coin inférieur droit : le voile tient le
+   panneau au centre, le lecteur se tient à l'écart. Il part avec le voile,
+   dont il est un enfant. */
+.fq-wr-music {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 17rem;
+    max-width: calc(100% - 2.5rem);
+    padding: 0.7rem 0.85rem;
+    text-align: left;
+    background: rgb(12 12 16 / 78%);
+    border: 1px solid rgb(201 168 106 / 30%);
+    border-radius: 6px;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 60%);
+    backdrop-filter: blur(6px);
+}
+
+/* Rien ne joue : pas de fenêtre vide dans le coin. */
+.fq-wr-music[hidden] {
+    display: none;
+}
+
+.fq-wr-music-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-align: left;
+}
+
+.fq-wr-music-now {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.1rem;
+    /* Sans quoi un titre à rallonge pousserait les commandes hors du panneau
+       au lieu de se laisser couper. */
+    min-width: 0;
+}
+
+.fq-wr-music-track,
+.fq-wr-music-source {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.fq-wr-music-track {
+    font-size: 0.9rem;
+    color: #fff8e6;
+}
+
+.fq-wr-music-source {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    opacity: 0.55;
+}
+
+/* L'égaliseur : trois barres qui battent tant qu'il y a quelque chose à
+   entendre, figées dès que le joueur a coupé le son. */
+.fq-wr-music-bars {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-end;
+    gap: 2px;
+    width: 0.9rem;
+    height: 0.9rem;
+}
+
+.fq-wr-music-bars i {
+    width: 3px;
+    background: #e8d6a8;
+    border-radius: 1px;
+    transform-origin: bottom;
+    animation: fq-wr-bar 1.1s ease-in-out infinite;
+}
+
+.fq-wr-music-bars i:nth-child(1) {
+    height: 45%;
+    animation-delay: -0.2s;
+}
+
+.fq-wr-music-bars i:nth-child(2) {
+    height: 100%;
+    animation-delay: -0.7s;
+}
+
+.fq-wr-music-bars i:nth-child(3) {
+    height: 65%;
+    animation-delay: -0.45s;
+}
+
+@keyframes fq-wr-bar {
+    0%, 100% {
+        transform: scaleY(0.35);
+    }
+
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+.fq-wr-music-silent .fq-wr-music-bars i {
+    animation: none;
+    opacity: 0.35;
+}
+
+/* Les deux commandes du joueur, ensemble sous la ligne du temps : elles ne
+   valent que pour son casque. */
+.fq-wr-music-sound {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding-top: 0.15rem;
+}
+
+.fq-wr-music-mute {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: 0;
+    padding: 0;
+    font-size: 0.75rem;
+    line-height: 1;
+    color: inherit;
+    text-shadow: inherit;
+    background: none;
+    border: 1px solid rgb(201 168 106 / 25%);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.fq-wr-music-mute:hover,
+.fq-wr-music-mute:focus-visible {
+    background: rgb(201 168 106 / 18%);
+    border-color: rgb(201 168 106 / 55%);
+}
+
+.fq-wr-music-volume {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    accent-color: #c9a86a;
+    cursor: pointer;
+}
+
+/* La ligne du temps écoulé, tant que la durée du son est connue. */
+.fq-wr-music-progress {
+    height: 2px;
+    overflow: hidden;
+    background: rgb(255 255 255 / 10%);
+    border-radius: 1px;
+}
+
+.fq-wr-music-progress[hidden] {
+    display: none;
+}
+
+.fq-wr-music-elapsed {
+    width: 0;
+    height: 100%;
+    background: rgb(201 168 106 / 70%);
+    transition: width 1s linear;
+}
+
 /* -------------------------------------------- */
 /*  Pied                                        */
 /* -------------------------------------------- */
@@ -353,12 +557,26 @@
     .fq-wr-value {
         font-size: 2.25rem;
     }
+
+    /* Trop étroit pour un coin : la fenêtre prend le bas de l'écran. */
+    .fq-wr-music {
+        right: 1rem;
+        bottom: 1rem;
+        left: 1rem;
+        width: auto;
+        max-width: none;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .fq-waiting-room,
-    .fq-wr-guest {
+    .fq-wr-guest,
+    .fq-wr-music-elapsed {
         transition: none;
+    }
+
+    .fq-wr-music-bars i {
+        animation: none;
     }
 }
 

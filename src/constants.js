@@ -24,6 +24,7 @@ export const SETTINGS = {
   waitingRoomAccess: "waitingRoomAccess",
   sessionMusic: "sessionMusic",
   gmCountdown: "gmCountdown",
+  nowPlaying: "nowPlaying",
   notesPacks: "notesPacks",
   waitingRoomPlaylist: "waitingRoomPlaylist",
   doorOpenedFor: "doorOpenedFor",

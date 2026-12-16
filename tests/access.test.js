@@ -22,6 +22,23 @@ const groupTitles = () =>
   [...document.querySelectorAll(".fq-wr-notes-title")].map((h) => h.textContent);
 const noteNames = () =>
   [...document.querySelectorAll(".fq-wr-note")].map((b) => b.textContent);
+const folderNames = () =>
+  [...document.querySelectorAll(".fq-wr-folder-name")].map((s) => s.textContent);
+
+/** L'arborescence du panneau, à plat : « Titre / Dossier / Sous-dossier / Note ». */
+function notePaths() {
+  const child = (element, tag) => [...element.children].find((c) => c.tagName === tag);
+
+  const walk = (list, prefix) =>
+    [...list.children].flatMap((item) => {
+      const box = child(item, "DETAILS");
+      if (!box) return [[...prefix, item.firstElementChild.textContent].join(" / ")];
+      return walk(child(box, "UL"), [...prefix, child(box, "SUMMARY").textContent]);
+    });
+
+  return [...document.querySelectorAll(".fq-wr-notes-group")].flatMap((group) =>
+    walk(child(group, "UL"), [child(group, "H3").textContent]));
+}
 
 /** Déplie le panneau des notes en cliquant son bouton. */
 async function openNotes() {
@@ -224,6 +241,84 @@ describe("le panneau des notes", () => {
     expect(world.opened).toEqual([
       { pack: "Le monde de Eizh", id: "p0e0", options: { force: true } },
     ]);
+  });
+});
+
+describe("les dossiers des notes", () => {
+  /** Un compendium rangé : une cité dans un sous-dossier, une île, et une entrée à la racine. */
+  const eizh = {
+    title: "Le monde de Eizh",
+    collection: "eizh.monde",
+    chosen: true,
+    folders: [
+      { id: "f-lieux", name: "Lieux", folder: null },
+      { id: "f-cites", name: "Cités", folder: "f-lieux" },
+    ],
+    entries: [
+      { name: "Ras Shamra", folder: "f-cites" },
+      { name: "Île Oko", folder: "f-lieux" },
+      "Préface",
+    ],
+  };
+
+  it("reprend l'arborescence du compendium, dossiers d'abord", async () => {
+    await veilWith({ packs: [eizh] });
+    await openNotes();
+
+    expect(notePaths()).toEqual([
+      "Le monde de Eizh / Lieux / Cités / Ras Shamra",
+      "Le monde de Eizh / Lieux / Île Oko",
+      "Le monde de Eizh / Préface",
+    ]);
+  });
+
+  it("range de même les entrées du monde", async () => {
+    await veilWith({
+      journals: [
+        { name: "Carnet d'Eizh", folder: { id: "f-table", name: "Table", folder: null } },
+        { name: "Préface" },
+      ],
+    });
+    await openNotes();
+
+    expect(notePaths()).toEqual([
+      "FQCOSM.waitingRoom.notesWorld / Table / Carnet d'Eizh",
+      "FQCOSM.waitingRoom.notesWorld / Préface",
+    ]);
+  });
+
+  it("laisse les dossiers ouverts, et repliables d'un clic", async () => {
+    await veilWith({ packs: [eizh] });
+    await openNotes();
+
+    expect(folderNames()).toEqual(["Lieux", "Cités"]);
+    expect([...document.querySelectorAll(".fq-wr-folder details")].every((d) => d.open)).toBe(true);
+  });
+
+  it("ouvre une entrée rangée au fond d'un dossier", async () => {
+    const world = await veilWith({ packs: [eizh] });
+    await openNotes();
+
+    document.querySelector(".fq-wr-note").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(world.opened).toEqual([
+      { pack: "Le monde de Eizh", id: "p0e0", options: { force: true } },
+    ]);
+  });
+
+  it("remet à la racine une entrée dont le dossier manque à l'appel", async () => {
+    await veilWith({
+      packs: [{
+        title: "Le monde de Eizh",
+        collection: "eizh.monde",
+        chosen: true,
+        entries: [{ name: "Ras Shamra", folder: "f-disparu" }],
+      }],
+    });
+    await openNotes();
+
+    expect(folderNames()).toEqual([]);
+    expect(noteNames()).toEqual(["Ras Shamra"]);
   });
 });
 

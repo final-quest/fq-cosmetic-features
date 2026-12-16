@@ -74,6 +74,8 @@ export function installFoundry({
   packs = [],
   sceneAudio = null,
   playlists = [],
+  audioLocked = false,
+  volume = 0.5,
 } = {}) {
   const notifications = [];
   const opened = [];
@@ -163,6 +165,9 @@ export function installFoundry({
 
   globalThis.game = {
     modules: new Map([[MODULE_ID, {}]]),
+    // L'API audio : son contexte reste verrouillé tant que l'utilisateur n'a
+    // pas fait un geste dans la page, et `unlock` est la promesse qui le dit.
+    audio: { locked: audioLocked, unlock: Promise.resolve() },
     user: {
       id: "self",
       isGM,
@@ -190,6 +195,8 @@ export function installFoundry({
         id: `j${index}`,
         name,
         visible,
+        // Une entrée du monde tient son dossier en document, qui tient le sien.
+        folder: plain ? null : (entry.folder ?? null),
         pages: Array.from({ length: pageCount }, (_, page) => ({
           id: `j${index}p${page}`,
           visible: pagesVisible,
@@ -197,17 +204,31 @@ export function installFoundry({
         sheet: { render: (options) => opened.push({ journal: name, options }) },
       };
     }),
-    packs: packs.map((pack, p) => ({
-      collection: pack.collection ?? `test.pack${p}`,
-      documentName: pack.documentName ?? "JournalEntry",
-      title: pack.title,
-      visible: pack.visible !== false,
-      getIndex: async () => (pack.entries ?? []).map((name, e) => ({ _id: `p${p}e${e}`, name })),
-      getDocument: async (id) => ({
-        name: (pack.entries ?? [])[Number(id.split("e")[1])],
-        sheet: { render: (options) => opened.push({ pack: pack.title, id, options }) },
-      }),
-    })),
+    packs: packs.map((pack, p) => {
+      // Une entrée peut n'être qu'un nom, ou porter son dossier : l'index d'un
+      // compendium n'en retient que l'identifiant. Les dossiers eux-mêmes
+      // arrivent avec le monde, et se consultent sans rien attendre.
+      const entries = (pack.entries ?? [])
+        .map((entry) => (typeof entry === "string" ? { name: entry } : entry));
+      const folders = makeCollection((pack.folders ?? []).map((folder) => ({ ...folder })));
+
+      return {
+        collection: pack.collection ?? `test.pack${p}`,
+        documentName: pack.documentName ?? "JournalEntry",
+        title: pack.title,
+        visible: pack.visible !== false,
+        folders,
+        getIndex: async () => entries.map((entry, e) => ({
+          _id: `p${p}e${e}`,
+          name: entry.name,
+          folder: entry.folder ?? null,
+        })),
+        getDocument: async (id) => ({
+          name: entries[Number(id.split("e")[1])]?.name,
+          sheet: { render: (options) => opened.push({ pack: pack.title, id, options }) },
+        }),
+      };
+    }),
     scenes: { active: sceneAudio ? scenes[sceneAudio] : null },
     // `played` tient un journal ordonné : on y lit que l'arrêt précède bien
     // la lecture. La collection est itérable et interrogeable par id, comme
@@ -219,7 +240,18 @@ export function installFoundry({
         id: playlist.id,
         name: playlist.name ?? playlist.id,
         playing: playlist.playing ?? false,
-        sounds: (playlist.sounds ?? []).map((playing) => ({ playing })),
+        // Un son se décrit par un booléen — il joue ou non — ou par un objet,
+        // quand le test regarde ce que le lecteur en affiche : son nom, et la
+        // lecture en cours côté navigateur (`sound`).
+        sounds: (playlist.sounds ?? []).map((entry, index) => {
+          const plain = typeof entry === "boolean";
+          return {
+            id: `${playlist.id}s${index}`,
+            name: plain ? `Son ${index + 1}` : (entry.name ?? `Son ${index + 1}`),
+            playing: plain ? entry : (entry.playing ?? false),
+            sound: plain ? null : (entry.sound ?? null),
+          };
+        }),
       };
       document.playAll = async () => {
         document.playing = true;
@@ -261,6 +293,14 @@ export function installFoundry({
       },
     },
   };
+
+  // Foundry enregistre lui-même le volume de la musique, de portée client :
+  // chaque joueur règle le sien, et la table n'en entend rien.
+  game.settings.register("core", "globalPlaylistVolume", {
+    scope: "client",
+    config: false,
+    default: volume,
+  });
 
   return {
     notifications,
