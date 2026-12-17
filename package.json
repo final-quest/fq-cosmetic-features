@@ -1,6 +1,6 @@
 {
   "name": "fq-cosmetic-features",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Cosmetic interface touches for Foundry VTT tables",
   "type": "module",
   "license": "MIT",

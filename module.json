@@ -2,7 +2,7 @@
   "id": "fq-cosmetic-features",
   "title": "FQ Cosmetic Features",
   "description": "<p>Petits habillages d'interface pour les tables FQ. Pour le moment : la salle d'attente, un voile qui tient les joueurs à la porte jusqu'à l'heure de la séance en leur montrant qui est déjà arrivé.</p>",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "languages": [
     {
       "lang": "en",
