@@ -1,0 +1,217 @@
+name: Release
+
+# Même pipeline de publication que fq-card-engine et fq-restrain-movement : le
+# tag déclenche un paquet zippé, posé en asset de la release avec le module.json
+# dont le manifest et le download sont réécrits.
+#
+# AUCUN déclencheur automatique ne marche sur un tag antérieur à ce fichier :
+#   `push: tags`         charge le workflow AU COMMIT DU TAG
+#   `release: published` le charge AU TAG DE LA RELEASE, et non sur la branche par
+#                        défaut comme on le croit souvent (GITHUB_SHA vaut le commit
+#                        tagué, GITHUB_REF vaut refs/tags/<tag>)
+#
+# Pour republier un tel tag — les 3.0.x de ce module sont dans ce cas —, la SEULE
+# voie est `workflow_dispatch` depuis la branche par défaut, en passant le tag dans
+# `tag` : le workflow vient de la branche, et `actions/checkout` va chercher
+# l'arbre du tag.
+#
+# Le `concurrency` plus bas absorbe les déclenchements en double : un seul push de
+# tag a déjà produit deux runs, tous deux de type `push`.
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+      - "[0-9]*"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existant à (re)publier, ex. 3.0.2"
+        required: true
+      latest:
+        description: "Marquer comme release 'Latest' (décocher pour rétro-publier une ancienne version)"
+        type: boolean
+        default: true
+      skip_checks:
+        description: "Sauter lint + tests (rétro-publication d'un vieux tag uniquement)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MODULE_ID: fq-cosmetic-features
+
+jobs:
+  release:
+    name: Build & publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # Pas de release sur du rouge. Contournable seulement à la main, pour
+      # rétro-publier un tag ancien.
+      - name: Lint
+        if: ${{ !inputs.skip_checks }}
+        run: npm run lint
+
+      - name: Test
+        if: ${{ !inputs.skip_checks }}
+        run: npx vitest run --reporter=default --reporter=github-actions
+
+      - name: Resolve version and check module.json
+        id: version
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.event.release.tag_name || github.ref_name }}"
+          VERSION="${TAG#v}"
+          MANIFEST_VERSION="$(jq -r '.version' module.json)"
+
+          if [ "$VERSION" != "$MANIFEST_VERSION" ]; then
+            echo "::error::Tag $TAG (version $VERSION) != module.json version $MANIFEST_VERSION"
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          case "$VERSION" in
+            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Build release package
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/package
+
+          # Liste BLANCHE : ce qui est ajouté au dépôt demain n'atterrit pas dans
+          # le zip par accident. `tests`, `node_modules` et l'outillage de dev
+          # restent donc dehors sans qu'on ait à les nommer.
+          #
+          # `tools/` embarque la page de décompte pour OBS : rien ne la charge
+          # dans Foundry, mais c'est une fonctionnalité du module, et personne
+          # n'ira la chercher dans le dépôt.
+          #
+          # Chaque entrée n'est copiée QUE SI ELLE EXISTE : un tag ancien ne porte
+          # pas forcément tout, et une copie rigide ferait échouer la
+          # rétro-publication.
+          for item in src styles lang tools module.json LICENSE README.md; do
+            if [ -e "$item" ]; then
+              cp -r "$item" dist/package/
+            else
+              echo "::notice::absent de ce tag, non embarqué : $item"
+            fi
+          done
+
+          # Garde-fou : tout ce que le manifest déclare doit être dans le paquet.
+          # Sans ça, Foundry installe un module qui ne démarre pas, ou qui perd
+          # ses styles et ses traductions sans rien dire.
+          missing=0
+          while read -r path; do
+            if [ ! -e "dist/package/$path" ]; then
+              echo "::error::déclaré dans module.json mais absent du paquet : $path"
+              missing=1
+            fi
+          done < <(jq -r '.esmodules[]?, .styles[]?, .languages[]?.path, .packs[]?.path' module.json)
+          [ "$missing" -eq 0 ]
+
+          # Le manifest pointe sur "latest" (Foundry y détecte les mises à jour),
+          # le download est épinglé sur ce tag (installation d'une version précise).
+          jq \
+            --arg manifest "$REPO_URL/releases/latest/download/module.json" \
+            --arg download "$REPO_URL/releases/download/$TAG/$MODULE_ID.zip" \
+            '.manifest = $manifest | .download = $download' \
+            module.json > dist/package/module.json
+
+          (cd dist/package && zip -rq "../$MODULE_ID.zip" .)
+          ls -lh dist
+          echo "Contenu de premier niveau du paquet :"
+          (cd dist/package && du -sh -- * | sort -h)
+
+      - name: Extract release notes
+        id: notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Même format que les autres modules FQ : un bloc « Update X.Y.Z: » suivi
+          # de lignes indentées, jusqu'au prochain « Update ». L'ancien marqueur
+          # « ## vX.Y.Z » est accepté aussi, sinon une rétro-publication repartirait
+          # sur des notes auto-générées. Pas de fichier du tout : même issue, sans
+          # faire échouer la publication.
+          : > dist/notes.md
+          if [ -f RELEASE.md ]; then
+            awk -v v="$VERSION" '
+              index($0, "Update ") == 1 || index($0, "## ") == 1 {
+                if (found) exit
+                if (index($0, "Update " v ":") == 1 || $2 == "v" v || $2 == v) { found = 1; next }
+              }
+              found
+            ' RELEASE.md > dist/notes.md || true
+          else
+            echo "::notice::Pas de RELEASE.md dans ce tag."
+          fi
+
+          if [ -s dist/notes.md ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Pas de bloc 'Update $VERSION:' exploitable, notes auto-générées."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          NOTES_FOUND: ${{ steps.notes.outputs.found }}
+          IS_LATEST: ${{ github.event_name != 'workflow_dispatch' || inputs.latest }}
+        run: |
+          set -euo pipefail
+          ARGS=(--title "$TAG" --verify-tag)
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+
+          # Explicite : GitHub classe "Latest" par date de création, donc
+          # rétro-publier une vieille version détournerait releases/latest/.
+          if [ "$IS_LATEST" = "true" ]; then
+            ARGS+=(--latest)
+          else
+            ARGS+=(--latest=false)
+          fi
+
+          if [ "$NOTES_FOUND" = "true" ]; then
+            ARGS+=(--notes-file dist/notes.md)
+          else
+            ARGS+=(--generate-notes)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG déjà existante : mise à jour des assets."
+            gh release upload "$TAG" --clobber \
+              "dist/$MODULE_ID.zip" \
+              "dist/package/module.json"
+          else
+            gh release create "$TAG" "${ARGS[@]}" \
+              "dist/$MODULE_ID.zip" \
+              "dist/package/module.json"
+          fi
