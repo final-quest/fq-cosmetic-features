@@ -1,3 +1,8 @@
+Update 3.1.0:
+    Chore:
+        - Version bump to 3.1.0, no change in the module itself: the 3.0.3 work was never published and its content is now carried by this release
+        - Version following the rest of the FQ family: every FQ module is published together on the same number
+
 Update 3.0.2:
     Feat:
         - First version of FQ Cosmetic Features: small interface dressings for Foundry VTT v14 tables, one setting per feature, nothing mandatory — each piece switches off without touching the rest
